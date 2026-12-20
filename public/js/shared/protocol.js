@@ -21,6 +21,8 @@ export const C2S = Object.freeze({
   ROUND_CANCEL: 'round.cancel',
   BALL_DRAW: 'ball.draw',
   BALL_UNDO: 'ball.undo',
+  PATTERN_SET: 'pattern.set',
+  PRIZE_SET: 'prize.set',
 });
 
 /** Mensajes servidor → cliente. */
@@ -72,6 +74,10 @@ export const ERR = Object.freeze({
   NO_BALLS_LEFT: 'no_balls_left',
   NOTHING_TO_UNDO: 'nothing_to_undo',
   NOT_CALLED: 'not_called',
+  // Figura y premio
+  BAD_PATTERN: 'bad_pattern',
+  BAD_PRIZE: 'bad_prize',
+  PRIZE_TEXT_INVALID: 'prize_text_invalid',
 });
 
 /** Ping/pong de mantenimiento: texto plano, lo contesta el runtime sin despertar a la sala. */

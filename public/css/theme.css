@@ -34,4 +34,7 @@
   --font-size-base: 1.0625rem;
   --shadow-card: 0 6px 24px rgb(0 0 0 / 0.25);
   --tap-min: 48px; /* tamaño táctil mínimo */
+
+  --color-target: #fde9b0;     /* casillas que cuentan para la figura */
+  --color-pattern-off: rgb(255 255 255 / 0.18);
 }

@@ -10,6 +10,7 @@ import { createCardsPanel } from '../ui/cards-panel.js';
 import { createDrum, renderBall } from '../ui/drum.js';
 import { createVoice } from '../ui/voice.js';
 import { SPIN_MS } from '../shared/constants.js';
+import { createRoundInfo } from '../ui/pattern-view.js';
 import { clearSession, lastRoom, loadSession, saveSession } from './session.js';
 
 /** @param {string} id */
@@ -36,6 +37,7 @@ const ui = {
 const cardsPanel = createCardsPanel($('cards-panel'), { send: (msg) => app.socket?.send(msg) });
 const voice = createVoice();
 const drum = createDrum($('drum'), { onReveal: (ball) => voice.speakBall(ball) });
+const roundInfo = createRoundInfo($('round-info'));
 const statusLine = $('status-line');
 const historyBox = $('history');
 const historyList = $('history-list');
@@ -167,7 +169,9 @@ function onMessage(msg) {
         maxCards: msg.settings.maxCardsPerPlayer,
         status: msg.room.status,
         autoMark: msg.prefs.autoMark,
+        pattern: msg.setup.pattern,
       });
+      roundInfo.update(msg.setup);
       const wasRound = game.round;
       game.status = msg.room.status;
       game.round = msg.room.round;

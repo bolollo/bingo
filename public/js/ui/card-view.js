@@ -1,5 +1,5 @@
 // @ts-check
-// Dibuja un cartón B-I-N-G-O. Reutilizable: vista, editor (casillas pulsables) y, más adelante, marcado.
+// Dibuja un cartón B-I-N-G-O. Reutilizable: vista, editor (casillas pulsables), marcado y resaltado de la figura.
 import { CENTER, GRID_SIZE, LETTERS } from '../shared/constants.js';
 import { es } from '../i18n/es.js';
 
@@ -11,14 +11,16 @@ import { es } from '../i18n/es.js';
  * @property {{ row: number, col: number } | null} [errorCell]
  * @property {number[]} [marks]                       modo marcado: números marcados
  * @property {(row: number, col: number, on: boolean) => void} [onMark] modo marcado: al tocar una casilla
+ * @property {number[] | null} [highlight]            casillas (índices 0-24) que cuentan para la figura
  */
 
 /**
  * @param {(number | null)[][]} grid  0 = libre; null = vacía (editor)
  * @param {CardViewOptions} [opts]
  */
-export function renderCard(grid, { label, onCellClick, selected = null, errorCell = null, marks, onMark } = {}) {
+export function renderCard(grid, { label, onCellClick, selected = null, errorCell = null, marks, onMark, highlight = null } = {}) {
   const marked = new Set(marks ?? []);
+  const target = new Set(highlight ?? []);
   const clickable = Boolean(onCellClick || onMark);
   const card = document.createElement('div');
   card.className = 'bingo-card';
@@ -49,6 +51,7 @@ export function renderCard(grid, { label, onCellClick, selected = null, errorCel
         if (v === null) cell.classList.add('bingo-card__cell--empty');
         cell.setAttribute('aria-label', es.cards.cellLabel(LETTERS[c], r + 1, v));
       }
+      if (target.has(r * GRID_SIZE + c)) cell.classList.add('is-target');
       if (selected && selected.row === r && selected.col === c) cell.classList.add('is-selected');
       if (errorCell && errorCell.row === r && errorCell.col === c) cell.classList.add('is-error');
       const isMarked = v !== null && marked.has(v);

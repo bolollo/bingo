@@ -1,0 +1,115 @@
+// @ts-check
+// Mini-cuadrícula de la figura de la ronda y caja "Esta ronda" (figura + premio).
+import { GRID_SIZE } from '../shared/constants.js';
+import { FREE_INDEX, previewFrames, resolvePattern } from '../shared/patterns.js';
+import { getPrize } from '../shared/prizes.js';
+import { es } from '../i18n/es.js';
+
+/** @typedef {{ id: string, cells?: number[] }} PatternRef */
+/** @typedef {{ kind: 'catalog', id: string } | { kind: 'custom', text: string } | null} Prize */
+/** @typedef {{ pattern: PatternRef, prize: Prize }} RoundSetup */
+
+const FRAME_MS = 1100;
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+/** @param {PatternRef | null | undefined} ref */
+export const patternName = (ref) =>
+  /** @type {Record<string, string>} */ (es.patterns.names)[ref?.id ?? ''] ?? es.patterns.names['any-line'];
+
+/** Texto del premio (con emoji si es del catálogo). Se pinta siempre con textContent. @param {Prize} prize */
+export function prizeText(prize) {
+  if (!prize) return es.round.noPrize;
+  if (prize.kind === 'custom') return prize.text;
+  const item = getPrize(prize.id);
+  const text = /** @type {Record<string, string>} */ (es.prizes.items)[prize.id];
+  return item && text ? `${item.emoji} ${text}` : es.round.noPrize;
+}
+
+/**
+ * Mini-cuadrícula 5×5. Las figuras con varias opciones ("cualquier línea") van alternando;
+ * con movimiento reducido se queda en la primera. Se detiene sola si sale del documento.
+ * @param {HTMLElement} container
+ */
+export function createPatternPreview(container) {
+  const grid = document.createElement('div');
+  grid.className = 'pattern-mini';
+  grid.setAttribute('role', 'img');
+  const cells = Array.from({ length: GRID_SIZE * GRID_SIZE }, (_, i) => {
+    const c = document.createElement('span');
+    c.className = 'pattern-mini__cell';
+    if (i === FREE_INDEX) c.classList.add('pattern-mini__cell--free');
+    return c;
+  });
+  grid.append(...cells);
+  container.replaceChildren(grid);
+
+  /** @type {number[][]} */
+  let frames = [];
+  let frame = 0;
+  /** @type {ReturnType<typeof setInterval> | undefined} */
+  let timer;
+
+  function paint() {
+    const on = new Set(frames[frame] ?? []);
+    cells.forEach((c, i) => c.classList.toggle('is-on', on.has(i)));
+  }
+
+  function stop() {
+    clearInterval(timer);
+    timer = undefined;
+  }
+
+  function tick() {
+    if (!grid.isConnected) return stop();
+    if (document.hidden) return; // pestaña en segundo plano: no gastar batería
+    frame = (frame + 1) % frames.length;
+    paint();
+  }
+
+  return {
+    /** @param {PatternRef | null | undefined} ref */
+    set(ref) {
+      const pattern = ref ? resolvePattern(ref) : null;
+      frames = pattern ? previewFrames(pattern) : [];
+      frame = 0;
+      grid.setAttribute('aria-label', es.round.previewLabel(patternName(ref)));
+      paint();
+      stop();
+      if (frames.length > 1 && !reducedMotion()) timer = setInterval(tick, FRAME_MS);
+    },
+    stop,
+  };
+}
+
+/**
+ * Caja "Esta ronda": vista previa de la figura, su nombre y el premio.
+ * @param {HTMLElement} container
+ */
+export function createRoundInfo(container) {
+  const box = document.createElement('section');
+  box.className = 'round-info';
+  const preview = document.createElement('div');
+  preview.className = 'round-info__preview';
+  const text = document.createElement('div');
+  text.className = 'round-info__text';
+  const title = document.createElement('h3');
+  title.className = 'round-info__title';
+  title.textContent = es.round.title;
+  const pattern = document.createElement('p');
+  pattern.className = 'round-info__pattern';
+  const prize = document.createElement('p');
+  prize.className = 'round-info__prize';
+  text.append(title, pattern, prize);
+  box.append(preview, text);
+  container.replaceChildren(box);
+  const mini = createPatternPreview(preview);
+
+  return {
+    /** @param {RoundSetup} setup */
+    update(setup) {
+      mini.set(setup.pattern);
+      pattern.textContent = `${es.round.patternLabel}: ${patternName(setup.pattern)}`;
+      prize.textContent = `${es.round.prizeLabel}: ${prizeText(setup.prize)}`;
+    },
+  };
+}

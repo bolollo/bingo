@@ -7,6 +7,7 @@ import { C2S } from '../shared/protocol.js';
 import { COLUMN_RANGES, LETTERS } from '../shared/constants.js';
 import { checkGrid, emptyPartial, hasEmptyCells, isCenter } from '../shared/cards.js';
 import { renderCard } from './card-view.js';
+import { resolvePattern, targetCells } from '../shared/patterns.js';
 
 /** @typedef {{ id: string, grid: number[][], marks?: number[] }} PublicCard */
 /** @typedef {{ row: number, col: number }} Cell */
@@ -35,8 +36,8 @@ function button(text, variant = '') {
  * @param {{ send: (msg: object) => void }} io
  */
 export function createCardsPanel(container, { send }) {
-  /** @type {{ cards: PublicCard[], maxCards: number, status: string, autoMark: boolean }} */
-  const data = { cards: [], maxCards: 4, status: 'lobby', autoMark: false };
+  /** @type {{ cards: PublicCard[], maxCards: number, status: string, autoMark: boolean, pattern: { id: string, cells?: number[] } | null }} */
+  const data = { cards: [], maxCards: 4, status: 'lobby', autoMark: false, pattern: null };
   const isLocked = () => data.status !== 'lobby';
   const isPlaying = () => data.status === 'playing' || data.status === 'paused';
   /** Estado del editor. */
@@ -119,6 +120,8 @@ export function createCardsPanel(container, { send }) {
 
     // Conservar la posición del carrusel al volver a pintar (cada marca repinta).
     const scroll = carousel.scrollLeft;
+    const pattern = data.pattern ? resolvePattern(data.pattern) : null;
+    const target = pattern ? targetCells(pattern) : null;
     carousel.replaceChildren(
       ...data.cards.map((card, i) => {
         const item = el('figure', 'carousel__item');
@@ -127,6 +130,7 @@ export function createCardsPanel(container, { send }) {
         item.append(
           renderCard(card.grid, {
             label: es.cards.cardLabel(i + 1),
+            highlight: target,
             ...(playing
               ? {
                   marks: card.marks ?? [],
@@ -313,7 +317,7 @@ export function createCardsPanel(container, { send }) {
 
   return {
     /**
-     * @param {{ cards?: PublicCard[], maxCards?: number, status?: string, autoMark?: boolean }} next
+     * @param {{ cards?: PublicCard[], maxCards?: number, status?: string, autoMark?: boolean, pattern?: { id: string, cells?: number[] } }} next
      */
     update(next) {
       const cardsChanged = next.cards !== undefined;

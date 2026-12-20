@@ -11,6 +11,7 @@ import { MAX_BALL_SECONDS, MAX_CARDS_LIMIT, MIN_BALL_SECONDS, MIN_DRAW_GAP_MS, S
 import { createDrum, renderBall } from '../ui/drum.js';
 import { createBoard } from '../ui/board.js';
 import { createVoice } from '../ui/voice.js';
+import { createSetupBox } from './setup-box.js';
 import { clearAdmin, loadAdmin, loadAdminRoom, saveAdmin, saveAdminRoom } from './session.js';
 
 /** @param {string} id */
@@ -76,6 +77,7 @@ const cardsPanel = createCardsPanel($('host-cards'), { send: (msg) => app.socket
 const voice = createVoice();
 const drum = createDrum($('drum'), { onReveal: (ball) => voice.speakBall(ball) });
 const board = createBoard($('board'));
+const setupBox = createSetupBox($('setup-box'), { send: (msg) => app.socket?.send(msg) });
 
 /** Estado de la partida que ve el anfitrión (siempre con historial). */
 const game = { status: 'lobby', round: 0, displayMs: 6000, /** @type {number[]} */ history: [] };
@@ -279,7 +281,9 @@ function onMessage(msg) {
         maxCards: msg.settings.maxCardsPerPlayer,
         status: msg.room.status,
         autoMark: msg.prefs.autoMark,
+        pattern: msg.setup.pattern,
       });
+      setupBox.update(msg.setup, msg.room.status);
       game.status = msg.room.status;
       game.round = msg.room.round;
       game.displayMs = msg.settings.ballDisplaySeconds * 1000;
@@ -317,6 +321,9 @@ function onMessage(msg) {
 function onError(code, cell, cardId) {
   if (code.startsWith('card') || code === ERR.HOST_NOT_PLAYING || code === ERR.NOT_CALLED) {
     return cardsPanel.showError(code, cell, cardId);
+  }
+  if ([ERR.BAD_PATTERN, ERR.BAD_PRIZE, ERR.PRIZE_TEXT_INVALID].includes(code)) {
+    return setupBox.showError(code);
   }
   if ([ERR.TOO_SOON, ERR.NO_BALLS_LEFT, ERR.NOTHING_TO_UNDO, ERR.ROUND_RUNNING, ERR.ROUND_NOT_RUNNING].includes(code)) {
     ui.gameError.textContent = errorText(code);

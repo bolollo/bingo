@@ -170,4 +170,19 @@ describe('parseClientMessage', () => {
     expect(ok({ t: 'settings.update', showHistoryToPlayers: true }).ok).toBe(true);
     expect(ok({ t: 'settings.update', showHistoryToPlayers: 'sí' }).ok).toBe(false);
   });
+
+  it('valida pattern.set y prize.set', () => {
+    expect(ok({ t: 'pattern.set', id: 'tree' }).ok).toBe(true);
+    expect(ok({ t: 'pattern.set', id: 'custom', cells: [0, 1] }).ok).toBe(true);
+    expect(ok({ t: 'pattern.set', id: 'custom' }).ok).toBe(false);
+    expect(ok({ t: 'pattern.set', id: 'tree', cells: [0] }).ok).toBe(false);
+    expect(ok({ t: 'pattern.set', id: 'x'.repeat(40) }).ok).toBe(false);
+    expect(ok({ t: 'prize.set', id: 'feast-hallaca' }).ok).toBe(true);
+    expect(ok({ t: 'prize.set', text: 'Un abrazo' }).ok).toBe(true);
+    expect(ok({ t: 'prize.set', surprise: true }).ok).toBe(true);
+    expect(ok({ t: 'prize.set', clear: true }).ok).toBe(true);
+    expect(ok({ t: 'prize.set' }).ok).toBe(false);
+    expect(ok({ t: 'prize.set', id: 'a', text: 'b' }).ok).toBe(false); // solo una forma
+    expect(ok({ t: 'prize.set', surprise: false }).ok).toBe(false);
+  });
 });

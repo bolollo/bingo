@@ -29,6 +29,8 @@ export const ACCESS = Object.freeze({
   [C2S.ROUND_CANCEL]: 'admin',
   [C2S.BALL_DRAW]: 'admin',
   [C2S.BALL_UNDO]: 'admin',
+  [C2S.PATTERN_SET]: 'admin',
+  [C2S.PRIZE_SET]: 'admin',
 });
 
 /**

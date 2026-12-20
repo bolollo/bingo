@@ -56,6 +56,7 @@ bingo/
 │  ├─ players.js             # registro de jugadores (funciones puras, con tests)
 │  ├─ card-ops.js            # cartones de la sala: límite, bloqueo, duplicados (puras, con tests)
 │  ├─ game-ops.js            # ronda, sorteo, deshacer, marcado y marcado automático (puras, con tests)
+│  ├─ round-setup.js         # figura y premio de la ronda (puras, con tests)
 │  ├─ random.js              # aleatoriedad segura (crypto.getRandomValues, sin sesgo)
 │  └─ protocol.js            # reexporta public/js/shared/protocol.js
 ├─ public/                   # todo lo que se sirve al navegador
@@ -70,6 +71,8 @@ bingo/
 │  │  ├─ ui/cards-panel.js   # "Mis cartones": carrusel, al azar, editor mixto/manual y marcado (jugador y anfitrión)
 │  │  ├─ ui/drum.js          # bombo SVG animado y bola-adorno
 │  │  ├─ ui/board.js         # tablero 1-75 del anfitrión
+│  │  ├─ ui/pattern-view.js  # mini-cuadrícula de la figura y caja "Esta ronda" (figura + premio)
+│  │  ├─ admin/setup-box.js  # selector de figura (con editor personalizado) y de premio del anfitrión
 │  │  ├─ ui/voice.js         # voz sintética opcional (speechSynthesis)
 │  │  ├─ player/  admin/     # pantallas
 │  │  ├─ ui/                 # drum.js, sound.js, voice.js, confetti.js...
@@ -145,7 +148,7 @@ Probar con gente de fuera antes de desplegar (opcional): un túnel gratuito tipo
 
 ## 10. Protocolo WebSocket
 
-Definido en la Fase 1 y ampliado en las Fases 2, 3 y 4. Constantes en `public/js/shared/protocol.js` (reexportadas por `src/protocol.js`). Validación de forma de cada mensaje entrante en `public/js/shared/validate.js` (`parseClientMessage`). **Quién** puede enviar cada tipo, en `src/permissions.js` (`ACCESS` + `checkAccess`): todo tipo nuevo debe añadirse a `ACCESS` (hay un test que lo exige).
+Definido en la Fase 1 y ampliado en las Fases 2, 3, 4 y 5. Constantes en `public/js/shared/protocol.js` (reexportadas por `src/protocol.js`). Validación de forma de cada mensaje entrante en `public/js/shared/validate.js` (`parseClientMessage`). **Quién** puede enviar cada tipo, en `src/permissions.js` (`ACCESS` + `checkAccess`): todo tipo nuevo debe añadirse a `ACCESS` (hay un test que lo exige).
 
 **Conexión:** `GET /ws?sala=CODIGO` (código de 4 consonantes, alfabeto `BCDFGHJKMNPRSTVWXZ`). El Worker rechaza con HTTP 400 un código mal formado y con 403 un `Origin` de otro sitio (sin `Origin`, como en los bots de prueba, se permite). Si la sala no existe, el socket se abre solo para enviar `error room_not_found` y se cierra con 4004.
 
@@ -186,6 +189,8 @@ Un socket sin identificar que envía algo distinto de `hello` → `not_joined`. 
 | `ball.undo` | — | admin | Devuelve la última bola al bombo y la quita de las marcas de todos. Sin bolas → `nothing_to_undo`. Permite sacar otra enseguida. |
 | `mark` | `cardId`, `row`, `col` (0-4), `on` | playerOrHost | En `playing` o `paused`. Marcar exige que el número ya haya salido (`not_called`); desmarcar siempre se puede. El centro libre no se guarda. Los errores llevan `cardId` y `cell`. La respuesta es siempre un `cards` con el estado real. |
 | `prefs` | `autoMark` | playerOrHost | Se guarda en el servidor (sobrevive a recargas). Al activarlo a mitad de ronda marca de golpe lo ya cantado. Respuesta: `state` a sus sockets. |
+| `pattern.set` | `id` (máx. 32), `cells?` (solo si `id` es `custom`: índices 0-24, fila×5+columna) | admin | Solo en `lobby` o `round_over` (si no → `round_running`). Id desconocido, o personalizada sin ninguna casilla además del centro → `bad_pattern`. Todos reciben un `state` nuevo. |
+| `prize.set` | **uno** de: `id` (catálogo), `text` (propio, 1-80 caracteres, sin `<` `>`), `surprise: true` (al azar del catálogo, lo elige el servidor), `clear: true` (sin premio) | admin | Se puede cambiar en cualquier momento. Errores: `bad_prize`, `prize_text_invalid`. Todos reciben un `state` nuevo. |
 
 Todos los `cards.*` fallan con `cards_locked` si la sala no está en `lobby`. Los cartones inválidos devuelven `error` con `cell: {row, col}` (fila y columna 0-4) cuando el fallo está en una casilla concreta: `card_shape`, `card_center`, `card_out_of_range`, `card_repeated`, `card_incomplete`. Un cartón idéntico (mismos números en las mismas casillas) a otro de la sala → `card_duplicate`. Salir, ser expulsado o dejar de jugar (anfitrión) borra los cartones de ese jugador.
 
@@ -196,14 +201,14 @@ Un segundo `hello` en un socket ya identificado → `already_joined` (un jugador
 | `t` | Campos | A quién |
 |---|---|---|
 | `welcome` | `role`, `you`, `playerToken` (solo jugadores) | Al socket que acaba de entrar. Para admin, `you` es su registro de jugador (`{id, name, isHost: true}`) o `null` si no juega. También se reenvía a los sockets de admin al cambiar `host.play`. |
-| `state` | `room: {code, status, round}`, `players`, `settings` (jugador: `{maxCardsPerPlayer, ballDisplaySeconds, showHistoryToPlayers}`; admin: todos), `cards: [{id, grid, marks}]` (los propios; para admin, los del anfitrión si juega), `prefs: {autoMark}`, `game: {count, last: {ball, agoMs} \| null, history?}` | Al entrar o reconectar, a los admin tras `host.play`, a todos tras `settings.update`, `round.start` y `round.cancel`. `history` solo va al admin o si `showHistoryToPlayers`. `agoMs` lo calcula el servidor para no depender del reloj del cliente. |
+| `state` | `room: {code, status, round}`, `players`, `settings` (jugador: `{maxCardsPerPlayer, ballDisplaySeconds, showHistoryToPlayers}`; admin: todos), `cards: [{id, grid, marks}]` (los propios; para admin, los del anfitrión si juega), `prefs: {autoMark}`, `setup: {pattern: {id, cells?}, prize: {kind: 'catalog', id} \| {kind: 'custom', text} \| null}`, `game: {count, last: {ball, agoMs} \| null, history?}` | Al entrar o reconectar, a los admin tras `host.play`, a todos tras `settings.update`, `round.start`, `round.cancel`, `pattern.set` y `prize.set`. `history` solo va al admin o si `showHistoryToPlayers`. `agoMs` lo calcula el servidor para no depender del reloj del cliente. |
 | `players` | `players: [{id, name, isHost, connected, cardCount}]` | A todos los sockets identificados (jugadores y admin) cuando cambia la lista o el número de cartones de alguien. Ordenada por nombre. Nunca lleva tokens ni números de cartones. |
 | `cards` | `cards: [{id, grid, marks}]` | Solo a los sockets del dueño tras cualquier cambio en sus cartones o marcas. |
 | `ball.drawn` | `ball`, `count`, `spinMs` | A todos. Cada cliente gira el bombo `spinMs` (2,5 s) y luego muestra la bola `ballDisplaySeconds`. |
 | `ball.undone` | `ball`, `count`, `last` | A todos. |
 | `error` | `code`, `fatal?` | Al socket que causó el error. Los textos de cada `code` están en `i18n/es.js` → `errors`. |
 
-**Códigos de error:** `bad_message`, `message_too_large`, `unknown_type`, `room_not_found`, `room_full`, `name_empty`, `name_too_long`, `name_invalid`, `name_taken`, `unknown_player`, `not_joined`, `already_joined`, `session_replaced`, `forbidden`, `host_not_playing`, `auth_failed`, `auth_expired`, `kicked`, `player_not_found`, `card_limit`, `cards_locked`, `card_not_found`, `card_shape`, `card_center`, `card_out_of_range`, `card_repeated`, `card_incomplete`, `card_duplicate`, `round_running`, `round_not_running`, `too_soon`, `no_balls_left`, `nothing_to_undo`, `not_called`.
+**Códigos de error:** `bad_message`, `message_too_large`, `unknown_type`, `room_not_found`, `room_full`, `name_empty`, `name_too_long`, `name_invalid`, `name_taken`, `unknown_player`, `not_joined`, `already_joined`, `session_replaced`, `forbidden`, `host_not_playing`, `auth_failed`, `auth_expired`, `kicked`, `player_not_found`, `card_limit`, `cards_locked`, `card_not_found`, `card_shape`, `card_center`, `card_out_of_range`, `card_repeated`, `card_incomplete`, `card_duplicate`, `round_running`, `round_not_running`, `too_soon`, `no_balls_left`, `nothing_to_undo`, `not_called`, `bad_pattern`, `bad_prize`, `prize_text_invalid`.
 
 **Códigos de cierre propios** (el cliente no reintenta con ellos): `4000` salió de la sala · `4001` sesión sustituida por otra pestaña o dispositivo · `4002` expulsado · `4004` sala inexistente · `4005` sesión de admin inválida o caducada.
 

@@ -205,10 +205,10 @@ El servidor envía a cada jugador **solo**: su estado, sus cartones y marcas, la
 
 ### Fase 5 — Figuras y premios
 **Objetivo:** el admin prepara cada ronda.
-- [ ] `shared/patterns.js` con el catálogo (3.6) y función `isPatternComplete(card, calledSet)`; tests por figura.
-- [ ] Selector de figura con mini-vista previa y **editor de figura personalizada**.
-- [ ] `shared/prizes.js` con el catálogo (3.7), selector, texto libre y "premio sorpresa".
-- [ ] Mostrar la figura y el premio a todos los jugadores (y resaltar en el cartón las casillas que cuentan).
+- [x] `shared/patterns.js` con el catálogo (3.6) y función `isPatternComplete(card, calledSet)`; tests por figura.
+- [x] Selector de figura con mini-vista previa y **editor de figura personalizada**.
+- [x] `shared/prizes.js` con el catálogo (3.7), selector, texto libre y "premio sorpresa".
+- [x] Mostrar la figura y el premio a todos los jugadores (y resaltar en el cartón las casillas que cuentan).
 
 **Aceptación:** cada figura del catálogo se evalúa correctamente en los tests; el admin cambia figura y premio entre rondas.
 

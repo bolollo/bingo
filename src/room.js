@@ -13,6 +13,8 @@ import {
 } from './card-ops.js';
 import { DEFAULT_BALL_SECONDS, DEFAULT_MAX_CARDS, SPIN_MS } from '../public/js/shared/constants.js';
 import { cancelRound, drawBall, markCell, setAutoMark, startRound, undoBall } from './game-ops.js';
+import { setPattern, setPrize } from './round-setup.js';
+import { DEFAULT_PATTERN_ID } from '../public/js/shared/patterns.js';
 
 /**
  * @typedef {Object} RoomSettings
@@ -37,6 +39,8 @@ import { cancelRound, drawBall, markCell, setAutoMark, startRound, undoBall } fr
  * @property {number} round       número de ronda
  * @property {number[]} balls     bolas cantadas en orden (las que quedan se deducen; nunca se envían)
  * @property {number} lastDrawAt
+ * @property {import('./round-setup.js').PatternRef} pattern figura de la ronda
+ * @property {import('./round-setup.js').Prize} prize        premio de la ronda
  */
 
 /**
@@ -88,6 +92,8 @@ export class BingoRoom extends DurableObject {
         saved.round ??= 0;
         saved.balls ??= [];
         saved.lastDrawAt ??= 0;
+        saved.pattern ??= { id: DEFAULT_PATTERN_ID };
+        saved.prize ??= null;
         for (const c of Object.values(saved.cards)) c.marks ??= [];
       }
       this.room = saved ?? null;
@@ -122,6 +128,8 @@ export class BingoRoom extends DurableObject {
         round: 0,
         balls: [],
         lastDrawAt: 0,
+        pattern: { id: DEFAULT_PATTERN_ID },
+        prize: null,
       };
       await this.save();
       return Response.json({ code }, { status: 201 });
@@ -198,6 +206,10 @@ export class BingoRoom extends DurableObject {
         return this.onDraw(ws);
       case C2S.BALL_UNDO:
         return this.onUndo(ws);
+      case C2S.PATTERN_SET:
+        return this.onRoundChange(ws, (room) => setPattern(room, /** @type {{ id: string, cells?: unknown }} */ (msg)));
+      case C2S.PRIZE_SET:
+        return this.onRoundChange(ws, (room) => setPrize(room, /** @type {any} */ (msg), randomInt));
       case C2S.PLAYER_KICK:
         return this.onKick(ws, /** @type {{ playerId: string }} */ (msg));
       case C2S.HOST_PLAY:
@@ -535,6 +547,8 @@ export class BingoRoom extends DurableObject {
         : { maxCardsPerPlayer: s.maxCardsPerPlayer, ballDisplaySeconds: s.ballDisplaySeconds, showHistoryToPlayers: s.showHistoryToPlayers },
       cards: playerId ? publicCards(room, playerId) : [],
       prefs: { autoMark: Boolean(playerId && room.players[playerId]?.autoMark) },
+      // Figura y premio de la ronda: los ven todos.
+      setup: { pattern: room.pattern, prize: room.prize },
       game: {
         count: room.balls.length,
         // Cuánto hace de la última bola (calculado aquí para no depender del reloj del cliente).

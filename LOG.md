@@ -5,9 +5,9 @@
 
 ## Estado actual (actualizar siempre)
 
-- **Fase en curso:** Fase 4 terminada, pendiente de aprobación del usuario
-- **Último paso completado:** Bombo y sorteo (Fase 4)
-- **Siguiente paso:** Fase 5 — Figuras y premios (tras la aprobación)
+- **Fase en curso:** Fase 5 terminada, pendiente de aprobación del usuario
+- **Último paso completado:** Figuras y premios (Fase 5)
+- **Siguiente paso:** Fase 6 — Cantar bingo, validación y ganadores (tras la aprobación)
 - **¿Funciona `npm run dev`?** Sí
 - **Problemas conocidos:** ninguno
 
@@ -413,3 +413,60 @@
 
 **Siguiente paso recomendado:**
 - Tras la aprobación del usuario, empezar la **Fase 5**: catálogo de figuras (`shared/patterns.js`) y de premios, selector y editor de figura, y resaltado de la figura en los cartones.
+
+## [2026-12-20] Fase 5 — Figuras y premios
+**Agente/herramienta:** Claude Code (Claude Opus 5.5)
+
+**Qué se hizo:**
+- `shared/patterns.js`: catálogo completo de PLAN §3.6 (32 figuras en 7 categorías) más la **figura personalizada**. Casillas como índices 0-24 (fila×5+columna) y tres tipos:
+  - `shape` (casillas fijas),
+  - `anyOf` (cualquier línea, cualquier fila/columna/diagonal, sello postal),
+  - `lines` (doble línea: al menos 2 de las 12 líneas).
+- Funciones puras: `isPatternComplete(pattern, grid, called)`, `completedAt(pattern, grid, balls)` (número de bola con el que se completó, para la Fase 6), `resolvePattern`, `normalizeCustomCells`, `targetCells` (casillas a resaltar) y `previewFrames` (cuadros de la mini-vista previa).
+- `shared/prizes.js`: catálogo de PLAN §3.7 (títulos, poderes, retos, banquete con emoji y cupones). Los textos van en `es.js`. `isTitle` queda listo para el Salón de la Fama.
+- `src/round-setup.js` (puras): `setPattern` (solo entre rondas) y `setPrize` (catálogo, texto propio, sorpresa elegida en el servidor o sin premio; se puede cambiar en cualquier momento).
+- Mensajes nuevos `pattern.set` y `prize.set` (solo admin); el `state` trae `setup: {pattern, prize}`. Errores nuevos: `bad_pattern`, `bad_prize`, `prize_text_invalid`. Las salas guardadas antes reciben "cualquier línea" y sin premio.
+- Interfaz:
+  - jugador: caja **"Esta ronda"** con la mini-cuadrícula (las figuras con varias opciones van alternando; quieta con movimiento reducido o pestaña oculta), el nombre de la figura y el premio. En los cartones se resaltan en crema dorado las casillas que cuentan (solo en figuras fijas; en "cualquier línea" no hay casillas fijas que resaltar);
+  - anfitrión: caja **"Figura y premio"** con un desplegable por categorías y la vista previa al lado, el **editor de figura personalizada** (tocar casillas → "Usar esta figura"), un desplegable de premios con "Escribir uno propio…" y el botón **"🎁 Premio sorpresa"**. Con la ronda en marcha el selector de figura queda bloqueado y el editor se oculta.
+
+**Archivos creados/modificados:**
+- Nuevos: `public/js/shared/patterns.js`, `public/js/shared/prizes.js`, `src/round-setup.js`, `public/js/ui/pattern-view.js`, `public/js/admin/setup-box.js`, `test/patterns.test.js`, `test/round-setup.test.js`.
+- Modificados:
+  - servidor: `src/room.js`, `src/permissions.js`;
+  - compartido: `public/js/shared/protocol.js`, `validate.js` (`validatePrizeText` y forma de los mensajes nuevos);
+  - componentes y pantallas: `public/js/ui/card-view.js` (opción `highlight`), `public/js/ui/cards-panel.js`, `public/js/player/main.js`, `public/js/admin/main.js`, `public/index.html`, `public/admin.html`;
+  - textos y estilos: `public/js/i18n/es.js` (`round`, `patterns`, `prizes`, errores y textos del panel), `public/css/theme.css`, `public/css/base.css`;
+  - tests: `test/validate.test.js`, `test/permissions.test.js`;
+  - documentación: `AGENT.md` (§4, §10), `PLAN.md`.
+
+**Decisiones tomadas (y por qué):**
+- **Firma `isPatternComplete(pattern, grid, called)`** en vez de `(card, calledSet)` del plan: la figura es un parámetro (cambia cada ronda y puede ser personalizada). Se evalúa contra las bolas cantadas, no contra las marcas, como pide §5 de AGENT.
+- **La casilla libre cuenta siempre**: la fila 3 y la columna N se completan con 4 bolas. Una figura personalizada de solo el centro se rechaza (sería bingo sin sacar bolas).
+- **La figura solo cambia entre rondas; el premio, cuando sea:** cambiar la figura a mitad de partida no sería justo; el premio sí puede anunciarse tarde.
+- **"Premio sorpresa" lo elige el servidor** (mismo generador seguro), y todos ven el resultado a la vez.
+- **Premio propio:** 1-80 caracteres, mismas reglas que los nombres (sin `<` `>` ni caracteres de control o dirección) y se pinta siempre con `textContent`.
+- **Nombres de algunas figuras** ajustados para el desplegable ("Línea horizontal: fila 1", "Equis (X)", "Arbolito de Navidad"). Se cambian solo en `es.js`.
+- **Resaltado:** solo en figuras fijas. En las de "cualquiera de…" se ve la mini-vista previa animada.
+
+**Cómo probarlo en local:**
+1. `npm test` → 181 tests en verde. Recargar las páginas abiertas (el panel y los jugadores).
+2. Panel: crear sala. Debajo de "Partida" aparece **"Figura y premio"** con "Cualquier línea" y "Sin premio". El jugador ve la caja **"Esta ronda"** con la mini-cuadrícula alternando líneas.
+3. En el panel, elegir "Navideñas → Arbolito de Navidad": el jugador ve el arbolito y, en sus cartones, las casillas del arbolito resaltadas.
+4. Elegir "Libre → Figura personalizada": aparece la cuadrícula; tocar casillas y "Usar esta figura". El jugador la ve al momento. Probar "Usar esta figura" sin casillas: el botón está desactivado.
+5. Premio: elegir uno del catálogo (por ejemplo "🫔 Una hallaca"); luego "Escribir uno propio…", escribir un texto y "Guardar premio"; luego "🎁 Premio sorpresa". El jugador ve cada cambio. Escribir `<b>hola</b>` como premio → mensaje de error.
+6. "Empezar ronda": el selector de figura queda bloqueado (el premio se puede cambiar todavía). "Anular ronda" → se puede cambiar la figura otra vez.
+7. Recargar el jugador y el panel: conservan figura y premio.
+8. Con "reducir movimiento" activado en el sistema, la mini-cuadrícula no se anima.
+
+**Resultado de tests:** pasan (11 archivos, 181 tests): dibujo exacto de cada figura fija, cada figura completa con sus bolas e incompleta si falta cualquiera, cada opción de las de "cualquiera de", doble línea, cartones aleatorios, `completedAt`, figura personalizada, catálogo de premios y textos en `es.js`. Además:
+- 17 comprobaciones de extremo a extremo contra `wrangler dev`: permisos, figuras del catálogo y personalizadas, errores, premios de los cuatro tipos, bloqueo durante la ronda y reconexión;
+- prueba de interfaz en Chrome sin pantalla (móvil y escritorio): caja "Esta ronda", animación, resaltado en el cartón, editor personalizado, premio propio con caracteres especiales, sorpresa, bloqueo y movimiento reducido. Sin errores de consola.
+
+**Pendiente / problemas conocidos:**
+- La evaluación de bingos con estas figuras (botón "¡BINGO!", "completado en la bola #X") es de la Fase 6; las funciones ya están listas.
+- El poder "Elige la figura de la próxima ronda" se cumple a mano: el anfitrión elige la que diga el ganador.
+
+**Siguiente paso recomendado:**
+- Tras la aprobación del usuario, empezar la **Fase 6**: cantar bingo, validación y ganadores.
+

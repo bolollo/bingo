@@ -3,6 +3,7 @@
 // La usa el servidor (autoridad) y el cliente (para avisar antes de enviar).
 import { C2S, ERR, MAX_MESSAGE_CHARS } from './protocol.js';
 import { GRID_SIZE, MAX_BALL_SECONDS, MAX_CARDS_LIMIT, MIN_BALL_SECONDS, TOTAL_BALLS } from './constants.js';
+import { PRIZE_TEXT_MAX } from './prizes.js';
 
 export const NAME_MAX = 24;
 
@@ -37,6 +38,20 @@ export function validateName(raw) {
   if (NAME_FORBIDDEN_RE.test(name)) return { ok: false, code: ERR.NAME_INVALID };
   if (Array.from(name).length > NAME_MAX) return { ok: false, code: ERR.NAME_TOO_LONG };
   return { ok: true, name };
+}
+
+/**
+ * Normaliza y valida el texto de un premio propio (mismas reglas que los nombres, hasta 80 caracteres).
+ * @param {unknown} raw
+ * @returns {{ ok: true, text: string } | { ok: false, code: string }}
+ */
+export function validatePrizeText(raw) {
+  if (typeof raw !== 'string' || raw.length > PRIZE_TEXT_MAX * 8) return { ok: false, code: ERR.PRIZE_TEXT_INVALID };
+  const text = raw.normalize('NFC').replace(/\s+/gu, ' ').trim();
+  if (!text || NAME_FORBIDDEN_RE.test(text) || Array.from(text).length > PRIZE_TEXT_MAX) {
+    return { ok: false, code: ERR.PRIZE_TEXT_INVALID };
+  }
+  return { ok: true, text };
 }
 
 /**
@@ -125,6 +140,21 @@ const VALIDATORS = {
     (m.maxCardsPerPlayer === undefined || isIntIn(m.maxCardsPerPlayer, 1, MAX_CARDS_LIMIT)) &&
     (m.ballDisplaySeconds === undefined || isIntIn(m.ballDisplaySeconds, MIN_BALL_SECONDS, MAX_BALL_SECONDS)) &&
     (m.showHistoryToPlayers === undefined || typeof m.showHistoryToPlayers === 'boolean'),
+  [C2S.PATTERN_SET]: (m) =>
+    onlyFields(m, ['t', 'id', 'cells']) &&
+    typeof m.id === 'string' &&
+    m.id.length <= 32 &&
+    (m.id === 'custom'
+      ? Array.isArray(m.cells) && m.cells.length <= GRID_SIZE * GRID_SIZE
+      : m.cells === undefined),
+  // Exactamente una forma: del catálogo, texto propio, sorpresa o quitarlo.
+  [C2S.PRIZE_SET]: (m) =>
+    onlyFields(m, ['t', 'id', 'text', 'surprise', 'clear']) &&
+    Object.keys(m).length === 2 &&
+    ((typeof m.id === 'string' && m.id.length <= 32) ||
+      (typeof m.text === 'string' && m.text.length <= PRIZE_TEXT_MAX * 8) ||
+      m.surprise === true ||
+      m.clear === true),
   [C2S.ROUND_START]: (m) => onlyFields(m, ['t']),
   [C2S.ROUND_CANCEL]: (m) => onlyFields(m, ['t']),
   [C2S.BALL_DRAW]: (m) => onlyFields(m, ['t']),
