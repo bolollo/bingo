@@ -50,14 +50,15 @@ bingo/
 ├─ .gitignore                # node_modules, .wrangler, .dev.vars
 ├─ src/                      # código del servidor
 │  ├─ worker.js              # entrada: /api/*, /ws, assets
-│  ├─ auth.js                # login admin y tokens firmados (HMAC)
+│  ├─ auth.js                # login admin (tiempo constante) y tokens firmados (HMAC)
+│  ├─ permissions.js         # quién puede enviar cada mensaje (función pura, con tests)
 │  ├─ room.js                # clase Durable Object BingoRoom (orquesta: estado, permisos, difusión)
 │  ├─ players.js             # registro de jugadores (funciones puras, con tests)
 │  ├─ random.js              # aleatoriedad segura (crypto.getRandomValues, sin sesgo)
 │  └─ protocol.js            # reexporta public/js/shared/protocol.js
 ├─ public/                   # todo lo que se sirve al navegador
 │  ├─ index.html             # jugadores
-│  ├─ admin.html             # anfitrión
+│  ├─ admin.html             # anfitrión (el navegador lo sirve también en /admin)
 │  ├─ css/
 │  ├─ js/
 │  │  ├─ shared/             # LÓGICA PURA usada por servidor y cliente (sin DOM, sin APIs de Workers)
@@ -137,7 +138,7 @@ Probar con gente de fuera antes de desplegar (opcional): un túnel gratuito tipo
 
 ## 10. Protocolo WebSocket
 
-Definido en la Fase 1. Constantes en `public/js/shared/protocol.js` (reexportadas por `src/protocol.js`); validación de cada mensaje entrante en `public/js/shared/validate.js` (`parseClientMessage`).
+Definido en la Fase 1 y ampliado en la Fase 2. Constantes en `public/js/shared/protocol.js` (reexportadas por `src/protocol.js`). Validación de forma de cada mensaje entrante en `public/js/shared/validate.js` (`parseClientMessage`). **Quién** puede enviar cada tipo, en `src/permissions.js` (`ACCESS` + `checkAccess`): todo tipo nuevo debe añadirse a `ACCESS` (hay un test que lo exige).
 
 **Conexión:** `GET /ws?sala=CODIGO` (código de 4 consonantes, alfabeto `BCDFGHJKMNPRSTVWXZ`). El Worker rechaza con HTTP 400 un código mal formado y con 403 un `Origin` de otro sitio (sin `Origin`, como en los bots de prueba, se permite). Si la sala no existe, el socket se abre solo para enviar `error room_not_found` y se cierra con 4004.
 
@@ -145,33 +146,58 @@ Definido en la Fase 1. Constantes en `public/js/shared/protocol.js` (reexportada
 
 **Formato:** JSON `{ t: "tipo", ...datos }`, máximo 2048 caracteres. Campos desconocidos → `bad_message`. Tipos desconocidos → `unknown_type`.
 
+### Niveles de acceso
+
+| Nivel | Quién |
+|---|---|
+| `any` | cualquier socket, también sin identificar |
+| `player` | solo jugadores normales (no el anfitrión) |
+| `playerOrHost` | jugadores y el socket de admin si `settings.hostPlays` está activo (desde la Fase 3: cartones, marcas, bingo) |
+| `admin` | solo sockets autenticados con token de admin |
+
+Un socket sin identificar que envía algo distinto de `hello` → `not_joined`. Sin permiso → `forbidden` (o `host_not_playing` si el anfitrión envía un mensaje de jugador sin "Jugar yo también").
+
 ### Cliente → servidor
 
-| `t` | Campos | Quién | Notas |
+| `t` | Campos | Acceso | Notas |
 |---|---|---|---|
-| `hello` | `role: "player"`, `name?`, `playerToken?` (32 hex) | cualquier socket aún sin identificar | Al menos uno de `name` o `playerToken`. Con token conocido se reanuda la sesión (el nombre se ignora). Con token desconocido y nombre, entra como nuevo. Un segundo `hello` en el mismo socket → `already_joined`. |
-| `leave` | — | jugador identificado | Borra al jugador de la sala (su nombre queda libre) y cierra el socket con 4000. |
+| `hello` (jugador) | `role: "player"`, `name?`, `playerToken?` (32 hex) | any | Al menos uno de `name` o `playerToken`. Con token conocido se reanuda la sesión (el nombre se ignora). Con token desconocido y nombre, entra como nuevo. |
+| `hello` (admin) | `role: "admin"`, `adminToken` | any | Token inválido → `auth_failed`; caducado → `auth_expired`; ambos fatales (cierre 4005). Puede haber varias pestañas de admin a la vez. |
+| `leave` | — | player | Borra al jugador de la sala (su nombre queda libre) y cierra con 4000. |
+| `player.kick` | `playerId` (16 hex) | admin | Borra al jugador y cierra sus sockets con `kicked` (4002). Puede volver a entrar con el enlace. No se puede expulsar al anfitrión (→ `forbidden`). |
+| `host.play` | `enabled`, `name` (obligatorio si `enabled`) | admin | Activa o desactiva "Jugar yo también". El nombre del anfitrión no puede coincidir con el de **ningún** jugador, ni siquiera desconectado (→ `name_taken`). |
+
+Un segundo `hello` en un socket ya identificado → `already_joined` (un jugador no puede "subir" a admin). Si la sesión de admin caduca con el socket abierto, el siguiente mensaje recibe `auth_expired` y se cierra con 4005.
 
 ### Servidor → cliente
 
 | `t` | Campos | A quién |
 |---|---|---|
-| `welcome` | `you: {id, name, isHost}`, `playerToken` | Solo al socket que acaba de entrar. El token es secreto y solo lo recibe su dueño. |
-| `state` | `room: {code, status}`, `players: [...]` | Al entrar o reconectar (instantánea). |
-| `players` | `players: [{id, name, isHost, connected}]` | A todos los jugadores identificados cuando alguien entra, sale, se desconecta o reconecta. Ordenada por nombre. |
-| `error` | `code`, `fatal?` | Al socket que causó el error. Los textos para cada `code` están en `i18n/es.js` → `errors`. |
+| `welcome` | `role`, `you`, `playerToken` (solo jugadores) | Al socket que acaba de entrar. Para admin, `you` es su registro de jugador (`{id, name, isHost: true}`) o `null` si no juega. También se reenvía a los sockets de admin al cambiar `host.play`. |
+| `state` | `room: {code, status}`, `players`, y solo para admin: `settings: {maxPlayers, hostPlays}` | Al entrar o reconectar, y a los admin tras `host.play`. |
+| `players` | `players: [{id, name, isHost, connected}]` | A todos los sockets identificados (jugadores y admin) cuando cambia la lista. Ordenada por nombre. Nunca lleva tokens. |
+| `error` | `code`, `fatal?` | Al socket que causó el error. Los textos de cada `code` están en `i18n/es.js` → `errors`. |
 
-**Códigos de error:** `bad_message`, `message_too_large`, `unknown_type`, `room_not_found`, `room_full`, `name_empty`, `name_too_long`, `name_invalid`, `name_taken`, `unknown_player`, `not_joined`, `already_joined`, `session_replaced`.
+**Códigos de error:** `bad_message`, `message_too_large`, `unknown_type`, `room_not_found`, `room_full`, `name_empty`, `name_too_long`, `name_invalid`, `name_taken`, `unknown_player`, `not_joined`, `already_joined`, `session_replaced`, `forbidden`, `host_not_playing`, `auth_failed`, `auth_expired`, `kicked`, `player_not_found`.
 
-**Códigos de cierre propios** (el cliente no reintenta con ellos): `4000` salió de la sala · `4001` sesión sustituida por otra pestaña o dispositivo · `4004` sala inexistente.
+**Códigos de cierre propios** (el cliente no reintenta con ellos): `4000` salió de la sala · `4001` sesión sustituida por otra pestaña o dispositivo · `4002` expulsado · `4004` sala inexistente · `4005` sesión de admin inválida o caducada.
 
 **Reglas de identidad:**
 - Nombre: 1-24 caracteres tras normalizar (NFC, espacios colapsados), sin `<` `>` ni caracteres de control o de dirección. Único en la sala sin distinguir mayúsculas.
 - Si el nombre pertenece a alguien **conectado** → `name_taken`. Si pertenece a alguien **desconectado**, quien entra toma su lugar (caso "cambié de móvil") y se genera un token nuevo, de modo que el dispositivo anterior pierde la sesión. Nunca se puede tomar el lugar del anfitrión.
 - El mismo token en una segunda pestaña sustituye a la primera (`session_replaced`, cierre 4001).
-- El cliente guarda `{token, name}` en `localStorage` (`bingoLlatas.session.<CODIGO>`) y reconecta solo con backoff (1, 2, 4, 8 y 15 s, con variación aleatoria).
+- El registro de jugador del anfitrión (`isHost`) no tiene token de jugador: se liga a **cualquier** socket de admin autenticado (`room.hostPlayerId`), así que conserva su identidad al reconectar o al cambiar de dispositivo.
+- El cliente del jugador guarda `{token, name}` en `localStorage` (`bingoLlatas.session.<CODIGO>`). El panel guarda el token de admin y la sala abierta en `sessionStorage` (`bingoLlatas.admin`, `bingoLlatas.adminRoom`). Ambos reconectan solos con backoff (1, 2, 4, 8 y 15 s, con variación aleatoria).
 
-**Creación de salas (provisional, Fase 1):** `POST /api/dev/room` → `{ok, code}`. Solo funciona con `DEV_ROOMS=1` en `.dev.vars`. En la Fase 2 se sustituye por `POST /api/admin/room` con token de admin.
+### HTTP
+
+| Ruta | Notas |
+|---|---|
+| `GET /api/health` | `{ok: true}` |
+| `POST /api/admin/login` | Cuerpo `{user, pass}` (máx. 1 KB, cada campo máx. 128). Éxito → `{ok, token, exp}` (caduca a las 12 h). Fallo → 401 tras 1-1,5 s de retraso. Sin secretos configurados → 503 `admin_not_configured`. Origin ajeno → 403. |
+| `POST /api/admin/room` | `Authorization: Bearer <token>` → 201 `{ok, code}`. Sin token o con token inválido → 401. |
+
+**Token de admin:** `v1.<payload>.<firma>` (base64url). Payload `{sub: "admin", iat, exp}`, firmado con HMAC-SHA256 usando `SESSION_SECRET` (mínimo 32 caracteres). Cambiar `SESSION_SECRET` invalida todas las sesiones abiertas.
 
 ## 11. Cómo retomar la sesión (para ti, agente nuevo)
 

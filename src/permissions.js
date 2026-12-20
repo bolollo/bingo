@@ -1,0 +1,47 @@
+// @ts-check
+// Quién puede enviar cada mensaje. Función pura: se prueba sin Workers.
+import { C2S, ERR } from './protocol.js';
+
+/**
+ * Nivel de acceso de cada tipo de mensaje:
+ * - any:          cualquier socket (también sin identificar)
+ * - player:       solo jugadores normales (no el anfitrión)
+ * - playerOrHost: jugadores y el anfitrión si tiene activado "Jugar yo también"
+ * - admin:        solo el socket del anfitrión autenticado
+ * @typedef {'any' | 'player' | 'playerOrHost' | 'admin'} Access
+ */
+
+/** @type {Readonly<Record<string, Access>>} */
+export const ACCESS = Object.freeze({
+  [C2S.HELLO]: 'any',
+  [C2S.LEAVE]: 'player', // el anfitrión deja de jugar con host.play, no con leave
+  [C2S.PLAYER_KICK]: 'admin',
+  [C2S.HOST_PLAY]: 'admin',
+});
+
+/**
+ * @typedef {{ role: 'player' | 'admin' | null, playerId: string | null }} SenderInfo
+ */
+
+/**
+ * @param {Access | undefined} access
+ * @param {SenderInfo} sender
+ * @param {boolean} hostPlays
+ * @returns {string | null} código de error, o null si está permitido
+ */
+export function checkAccess(access, sender, hostPlays) {
+  if (!access) return ERR.UNKNOWN_TYPE;
+  if (access === 'any') return null;
+  if (!sender.role) return ERR.NOT_JOINED;
+  switch (access) {
+    case 'admin':
+      return sender.role === 'admin' ? null : ERR.FORBIDDEN;
+    case 'player':
+      return sender.role === 'player' ? null : ERR.FORBIDDEN;
+    case 'playerOrHost':
+      if (sender.role === 'player') return null;
+      return hostPlays && sender.playerId ? null : ERR.HOST_NOT_PLAYING;
+    default:
+      return ERR.FORBIDDEN;
+  }
+}

@@ -31,6 +31,7 @@ import { nameKey, validateName } from '../public/js/shared/validate.js';
 
 /** @param {Players} players @param {string} token */
 export function findByToken(players, token) {
+  if (!token) return undefined; // el anfitrión no tiene token de jugador
   return Object.values(players).find((p) => p.token === token);
 }
 
@@ -85,4 +86,25 @@ export function publicPlayerList(players, connectedIds) {
   return Object.values(players)
     .map((p) => ({ id: p.id, name: p.name, isHost: p.isHost, connected: connectedIds.has(p.id) }))
     .sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
+}
+
+/**
+ * Crea el registro de jugador del anfitrión ("Jugar yo también"). MUTA `players`.
+ * El nombre no puede coincidir con el de NINGÚN jugador (conectado o no): el anfitrión
+ * nunca ocupa el lugar de otro.
+ * @param {Players} players
+ * @param {unknown} rawName
+ * @param {Pick<JoinContext, 'now' | 'newId'>} ctx
+ * @returns {{ ok: true, player: PlayerRecord } | { ok: false, code: string }}
+ */
+export function addHostPlayer(players, rawName, ctx) {
+  const v = validateName(rawName);
+  if (!v.ok) return v;
+  const key = nameKey(v.name);
+  if (findByNameKey(players, key)) return { ok: false, code: ERR.NAME_TAKEN };
+  // Sin token: el anfitrión se identifica con su token de admin, no con uno de jugador.
+  /** @type {PlayerRecord} */
+  const player = { id: ctx.newId(), name: v.name, key, token: '', isHost: true, joinedAt: ctx.now };
+  players[player.id] = player;
+  return { ok: true, player };
 }

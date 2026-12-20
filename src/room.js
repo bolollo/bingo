@@ -1,11 +1,19 @@
 // @ts-check
 // Durable Object de una sala de bingo: estado, permisos y difusión.
-// Las reglas viven en módulos puros (src/players.js, public/js/shared/); aquí solo se orquesta.
+// Las reglas viven en módulos puros (src/players.js, src/permissions.js, public/js/shared/); aquí solo se orquesta.
 import { DurableObject } from 'cloudflare:workers';
 import { C2S, CLOSE, ERR, PING, PONG, S2C } from './protocol.js';
 import { parseClientMessage } from '../public/js/shared/validate.js';
-import { joinPlayer, publicPlayerList } from './players.js';
+import { addHostPlayer, joinPlayer, publicPlayerList } from './players.js';
+import { ACCESS, checkAccess } from './permissions.js';
+import { verifyAdminToken } from './auth.js';
 import { newPlayerId, newPlayerToken } from './random.js';
+
+/**
+ * @typedef {Object} RoomSettings
+ * @property {number} maxPlayers
+ * @property {boolean} hostPlays
+ */
 
 /**
  * @typedef {Object} RoomState
@@ -13,30 +21,49 @@ import { newPlayerId, newPlayerToken } from './random.js';
  * @property {number} createdAt
  * @property {number} lastActivity
  * @property {'lobby' | 'playing' | 'paused' | 'round_over'} status
- * @property {{ maxPlayers: number }} settings
+ * @property {RoomSettings} settings
+ * @property {string | null} hostPlayerId registro de jugador del anfitrión cuando juega
  * @property {import('./players.js').Players} players
  */
 
-/** Lo que guarda cada socket (sobrevive a la hibernación). */
-/** @typedef {{ playerId: string | null }} SocketInfo */
+/**
+ * Lo que guarda cada socket (sobrevive a la hibernación).
+ * @typedef {Object} SocketInfo
+ * @property {'player' | 'admin' | null} role  null hasta que envía un hello válido
+ * @property {string | null} playerId          jugador al que representa (el anfitrión, si juega)
+ * @property {number} [exp]                    caducidad del token de admin
+ */
+
+/** @typedef {{ SESSION_SECRET?: string }} RoomEnv */
 
 const STORAGE_KEY = 'room';
-const DEFAULT_SETTINGS = Object.freeze({ maxPlayers: 100 });
+const DEFAULT_SETTINGS = Object.freeze({ maxPlayers: 100, hostPlays: false });
+/** @type {SocketInfo} */
+const ANON = Object.freeze({ role: null, playerId: null });
 
 export class BingoRoom extends DurableObject {
   /**
    * @param {DurableObjectState} ctx
-   * @param {unknown} env
+   * @param {RoomEnv} env
    */
   constructor(ctx, env) {
     super(ctx, env);
+    /** @type {RoomEnv} */
+    this.env = env;
     /** @type {RoomState | null} */
     this.room = null;
     // El runtime responde "pong" a "ping" sin despertar el objeto.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
     // Al crear o despertar el objeto, recuperar el estado antes de atender nada.
     ctx.blockConcurrencyWhile(async () => {
-      this.room = (await ctx.storage.get(STORAGE_KEY)) ?? null;
+      /** @type {RoomState | undefined} */
+      const saved = await ctx.storage.get(STORAGE_KEY);
+      if (saved) {
+        // Salas creadas en versiones anteriores: completar campos nuevos.
+        saved.settings = { ...DEFAULT_SETTINGS, ...saved.settings };
+        saved.hostPlayerId ??= null;
+      }
+      this.room = saved ?? null;
     });
   }
 
@@ -50,12 +77,20 @@ export class BingoRoom extends DurableObject {
   async fetch(request) {
     const url = new URL(request.url);
 
-    // Llamada interna del Worker para crear la sala.
+    // Llamada interna del Worker (ya autenticada allí) para crear la sala.
     if (url.pathname === '/init' && request.method === 'POST') {
       if (this.room) return new Response('exists', { status: 409 });
       const { code } = /** @type {{ code: string }} */ (await request.json());
       const now = Date.now();
-      this.room = { code, createdAt: now, lastActivity: now, status: 'lobby', settings: { ...DEFAULT_SETTINGS }, players: {} };
+      this.room = {
+        code,
+        createdAt: now,
+        lastActivity: now,
+        status: 'lobby',
+        settings: { ...DEFAULT_SETTINGS },
+        hostPlayerId: null,
+        players: {},
+      };
       await this.save();
       return Response.json({ code }, { status: 201 });
     }
@@ -70,7 +105,7 @@ export class BingoRoom extends DurableObject {
         return new Response(null, { status: 101, webSocket: client });
       }
       this.ctx.acceptWebSocket(server);
-      server.serializeAttachment(/** @type {SocketInfo} */ ({ playerId: null }));
+      server.serializeAttachment(ANON);
       return new Response(null, { status: 101, webSocket: client });
     }
 
@@ -88,11 +123,27 @@ export class BingoRoom extends DurableObject {
     const { msg } = parsed;
     const info = this.infoOf(ws);
 
+    const denied = checkAccess(ACCESS[msg.t], info, this.room.settings.hostPlays);
+    if (denied) return this.sendError(ws, denied);
+
+    // La sesión de admin caduca aunque el socket siga abierto.
+    if (info.role === 'admin' && (info.exp ?? 0) <= Date.now()) {
+      this.sendError(ws, ERR.AUTH_EXPIRED, true);
+      return this.safeClose(ws, CLOSE.AUTH, ERR.AUTH_EXPIRED);
+    }
+
     switch (msg.t) {
       case C2S.HELLO:
-        return this.onHello(ws, info, /** @type {{ name?: string, playerToken?: string }} */ (msg));
+        if (info.role) return this.sendError(ws, ERR.ALREADY_JOINED);
+        return msg.role === 'admin'
+          ? this.onAdminHello(ws, /** @type {{ adminToken: string }} */ (msg))
+          : this.onPlayerHello(ws, /** @type {{ name?: string, playerToken?: string }} */ (msg));
       case C2S.LEAVE:
         return this.onLeave(ws, info);
+      case C2S.PLAYER_KICK:
+        return this.onKick(ws, /** @type {{ playerId: string }} */ (msg));
+      case C2S.HOST_PLAY:
+        return this.onHostPlay(ws, /** @type {{ enabled: boolean, name?: string }} */ (msg));
     }
   }
 
@@ -111,27 +162,19 @@ export class BingoRoom extends DurableObject {
     this.onSocketGone(ws);
   }
 
-  // ───────────── Manejadores ─────────────
+  // ───────────── Jugadores ─────────────
 
   /**
    * @param {WebSocket} ws
-   * @param {SocketInfo} info
    * @param {{ name?: string, playerToken?: string }} hello
    */
-  async onHello(ws, info, hello) {
-    const room = /** @type {RoomState} */ (this.room);
-    if (info.playerId) return this.sendError(ws, ERR.ALREADY_JOINED);
-
+  async onPlayerHello(ws, hello) {
+    const room = this.state();
     const result = joinPlayer(room.players, hello, {
       connectedIds: this.connectedIds(ws),
       maxPlayers: room.settings.maxPlayers,
       now: Date.now(),
-      newId: () => {
-        let id;
-        do id = newPlayerId();
-        while (room.players[id]);
-        return id;
-      },
+      newId: () => this.freshPlayerId(),
       newToken: newPlayerToken,
     });
     if (!result.ok) return this.sendError(ws, result.code);
@@ -140,20 +183,21 @@ export class BingoRoom extends DurableObject {
     // Si el mismo jugador tenía otra pestaña abierta, la nueva la sustituye.
     for (const other of this.socketsOf(player.id)) {
       if (other === ws) continue;
-      other.serializeAttachment(/** @type {SocketInfo} */ ({ playerId: null }));
+      other.serializeAttachment(ANON);
       this.sendError(other, ERR.SESSION_REPLACED, true);
       this.safeClose(other, CLOSE.SESSION_REPLACED, ERR.SESSION_REPLACED);
     }
 
-    ws.serializeAttachment(/** @type {SocketInfo} */ ({ playerId: player.id }));
+    ws.serializeAttachment(/** @type {SocketInfo} */ ({ role: 'player', playerId: player.id }));
     await this.save();
 
     this.send(ws, {
       t: S2C.WELCOME,
-      you: { id: player.id, name: player.name, isHost: player.isHost },
+      role: 'player',
+      you: { id: player.id, name: player.name, isHost: false },
       playerToken: player.token,
     });
-    this.send(ws, this.stateFor());
+    this.send(ws, this.stateFor('player'));
     this.broadcastPlayers({ skip: ws }); // ws ya tiene la lista en el estado
   }
 
@@ -162,41 +206,149 @@ export class BingoRoom extends DurableObject {
    * @param {SocketInfo} info
    */
   async onLeave(ws, info) {
-    const room = /** @type {RoomState} */ (this.room);
-    if (!info.playerId) return this.sendError(ws, ERR.NOT_JOINED);
-    const id = info.playerId;
-    delete room.players[id];
+    const id = /** @type {string} */ (info.playerId);
+    delete this.state().players[id];
     await this.save();
     for (const s of this.socketsOf(id)) {
-      s.serializeAttachment(/** @type {SocketInfo} */ ({ playerId: null }));
+      s.serializeAttachment(ANON);
       this.safeClose(s, CLOSE.LEFT, 'left');
     }
     this.broadcastPlayers();
   }
 
+  // ───────────── Anfitrión ─────────────
+
+  /**
+   * @param {WebSocket} ws
+   * @param {{ adminToken: string }} hello
+   */
+  async onAdminHello(ws, hello) {
+    const room = this.state();
+    const v = await verifyAdminToken(this.env.SESSION_SECRET, hello.adminToken, Date.now());
+    if (!v.ok) {
+      this.sendError(ws, v.reason === 'expired' ? ERR.AUTH_EXPIRED : ERR.AUTH_FAILED, true);
+      return this.safeClose(ws, CLOSE.AUTH, ERR.AUTH_FAILED);
+    }
+    // Varias pestañas de admin pueden convivir (p. ej. portátil y móvil); todas representan al anfitrión.
+    ws.serializeAttachment(/** @type {SocketInfo} */ ({ role: 'admin', playerId: room.hostPlayerId, exp: v.exp }));
+    await this.save();
+
+    this.send(ws, { t: S2C.WELCOME, role: 'admin', you: this.hostView() });
+    this.send(ws, this.stateFor('admin'));
+    if (room.hostPlayerId) this.broadcastPlayers({ skip: ws }); // el anfitrión que juega vuelve a estar conectado
+  }
+
+  /**
+   * @param {WebSocket} ws
+   * @param {{ playerId: string }} msg
+   */
+  async onKick(ws, msg) {
+    const room = this.state();
+    const target = room.players[msg.playerId];
+    if (!target) return this.sendError(ws, ERR.PLAYER_NOT_FOUND);
+    if (target.isHost) return this.sendError(ws, ERR.FORBIDDEN); // para dejar de jugar: host.play
+    delete room.players[target.id];
+    await this.save();
+    for (const s of this.socketsOf(target.id)) {
+      s.serializeAttachment(ANON);
+      this.sendError(s, ERR.KICKED, true);
+      this.safeClose(s, CLOSE.KICKED, ERR.KICKED);
+    }
+    this.broadcastPlayers();
+  }
+
+  /**
+   * "Jugar yo también": crea o retira el registro de jugador del anfitrión.
+   * @param {WebSocket} ws
+   * @param {{ enabled: boolean, name?: string }} msg
+   */
+  async onHostPlay(ws, msg) {
+    const room = this.state();
+    if (msg.enabled) {
+      if (room.hostPlayerId) {
+        // Ya juega: solo se admite el mismo estado (idempotente).
+        this.send(ws, this.stateFor('admin'));
+        return;
+      }
+      const r = addHostPlayer(room.players, msg.name, { now: Date.now(), newId: () => this.freshPlayerId() });
+      if (!r.ok) return this.sendError(ws, r.code);
+      room.hostPlayerId = r.player.id;
+      room.settings.hostPlays = true;
+    } else {
+      // TODO(Fase 3/6): con la ronda en curso, retirar también sus cartones de esa ronda (PLAN §3.8).
+      if (room.hostPlayerId) delete room.players[room.hostPlayerId];
+      room.hostPlayerId = null;
+      room.settings.hostPlays = false;
+    }
+    await this.save();
+
+    for (const s of this.adminSockets()) {
+      const info = this.infoOf(s);
+      s.serializeAttachment({ ...info, playerId: room.hostPlayerId });
+    }
+    const adminState = this.stateFor('admin');
+    const you = this.hostView();
+    for (const s of this.adminSockets()) {
+      this.send(s, { t: S2C.WELCOME, role: 'admin', you });
+      this.send(s, adminState);
+    }
+    this.broadcastPlayers({ skipAdmins: true });
+  }
+
+  // ───────────── Sockets ─────────────
+
   /** @param {WebSocket} ws */
   onSocketGone(ws) {
     const info = this.infoOf(ws);
-    ws.serializeAttachment(/** @type {SocketInfo} */ ({ playerId: null }));
+    ws.serializeAttachment(ANON);
     this.safeClose(ws, 1000, 'bye');
     if (info.playerId) this.broadcastPlayers({ gone: ws });
   }
 
   // ───────────── Ayudantes ─────────────
 
-  /** Instantánea para un jugador. En la Fase 1 todos reciben lo mismo. */
-  stateFor() {
-    const room = /** @type {RoomState} */ (this.room);
-    return {
+  state() {
+    return /** @type {RoomState} */ (this.room);
+  }
+
+  freshPlayerId() {
+    const players = this.state().players;
+    let id;
+    do id = newPlayerId();
+    while (players[id]);
+    return id;
+  }
+
+  /** Vista del anfitrión como jugador (o null si no juega). */
+  hostView() {
+    const room = this.state();
+    const p = room.hostPlayerId ? room.players[room.hostPlayerId] : null;
+    return p ? { id: p.id, name: p.name, isHost: true } : null;
+  }
+
+  /**
+   * Instantánea según el rol. Nunca incluye tokens.
+   * @param {'player' | 'admin'} role
+   */
+  stateFor(role) {
+    const room = this.state();
+    const base = {
       t: S2C.STATE,
       room: { code: room.code, status: room.status },
       players: publicPlayerList(room.players, this.connectedIds()),
     };
+    if (role !== 'admin') return base;
+    return { ...base, settings: { ...room.settings } };
   }
 
   /** @param {WebSocket} ws @returns {SocketInfo} */
   infoOf(ws) {
-    return /** @type {SocketInfo | null} */ (ws.deserializeAttachment()) ?? { playerId: null };
+    const a = /** @type {Partial<SocketInfo> | null} */ (ws.deserializeAttachment());
+    return { role: a?.role ?? null, playerId: a?.playerId ?? null, ...(a?.exp ? { exp: a.exp } : {}) };
+  }
+
+  adminSockets() {
+    return this.ctx.getWebSockets().filter((ws) => this.infoOf(ws).role === 'admin');
   }
 
   /** @param {WebSocket} [exclude] socket que se está cerrando y no debe contar */
@@ -216,15 +368,20 @@ export class BingoRoom extends DurableObject {
   }
 
   /**
-   * Envía la lista de jugadores a todos los sockets identificados.
-   * @param {{ skip?: WebSocket, gone?: WebSocket }} [opts] skip: no enviarle a ese socket;
-   *   gone: socket que se está cerrando (no cuenta como conectado ni recibe nada)
+   * Envía la lista de jugadores a todos los sockets identificados (jugadores y admin).
+   * @param {{ skip?: WebSocket, gone?: WebSocket, skipAdmins?: boolean }} [opts]
+   *   skip: no enviarle a ese socket; gone: socket que se está cerrando (no cuenta como conectado
+   *   ni recibe nada); skipAdmins: los admin ya recibieron un estado completo
    */
-  broadcastPlayers({ skip, gone } = {}) {
-    const room = /** @type {RoomState} */ (this.room);
-    const msg = JSON.stringify({ t: S2C.PLAYERS, players: publicPlayerList(room.players, this.connectedIds(gone)) });
+  broadcastPlayers({ skip, gone, skipAdmins = false } = {}) {
+    const msg = JSON.stringify({
+      t: S2C.PLAYERS,
+      players: publicPlayerList(this.state().players, this.connectedIds(gone)),
+    });
     for (const ws of this.ctx.getWebSockets()) {
-      if (ws === skip || ws === gone || !this.infoOf(ws).playerId) continue;
+      if (ws === skip || ws === gone) continue;
+      const { role } = this.infoOf(ws);
+      if (!role || (skipAdmins && role === 'admin')) continue;
       try {
         ws.send(msg);
       } catch {

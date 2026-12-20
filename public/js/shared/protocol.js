@@ -6,6 +6,9 @@
 export const C2S = Object.freeze({
   HELLO: 'hello',
   LEAVE: 'leave',
+  // Admin
+  PLAYER_KICK: 'player.kick',
+  HOST_PLAY: 'host.play',
 });
 
 /** Mensajes servidor → cliente. */
@@ -31,6 +34,12 @@ export const ERR = Object.freeze({
   NOT_JOINED: 'not_joined',
   ALREADY_JOINED: 'already_joined',
   SESSION_REPLACED: 'session_replaced',
+  FORBIDDEN: 'forbidden',
+  HOST_NOT_PLAYING: 'host_not_playing',
+  AUTH_FAILED: 'auth_failed',
+  AUTH_EXPIRED: 'auth_expired',
+  KICKED: 'kicked',
+  PLAYER_NOT_FOUND: 'player_not_found',
 });
 
 /** Ping/pong de mantenimiento: texto plano, lo contesta el runtime sin despertar a la sala. */
@@ -41,9 +50,11 @@ export const PONG = 'pong';
  * Códigos de cierre propios (4000-4999). El cliente NO reintenta la conexión con ellos.
  */
 export const CLOSE = Object.freeze({
-  ROOM_NOT_FOUND: 4004,
-  SESSION_REPLACED: 4001,
   LEFT: 4000,
+  SESSION_REPLACED: 4001,
+  KICKED: 4002,
+  ROOM_NOT_FOUND: 4004,
+  AUTH: 4005, // token de admin inválido o caducado
 });
 
 export const MAX_MESSAGE_CHARS = 2048;

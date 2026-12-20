@@ -5,10 +5,10 @@
 
 ## Estado actual (actualizar siempre)
 
-- **Fase en curso:** Fase 1 terminada, pendiente de aprobación del usuario
-- **Último paso completado:** Salas y jugadores en tiempo real (Fase 1)
-- **Siguiente paso:** Fase 2 — Administrador (tras la aprobación)
-- **¿Funciona `npm run dev`?** Sí (necesita `.dev.vars` con `DEV_ROOMS=1` para crear salas de prueba)
+- **Fase en curso:** Fase 2 terminada, pendiente de aprobación del usuario
+- **Último paso completado:** Administrador (Fase 2)
+- **Siguiente paso:** Fase 3 — Cartones (tras la aprobación)
+- **¿Funciona `npm run dev`?** Sí (necesita `.dev.vars` con `ADMIN_USER`, `ADMIN_PASS` y `SESSION_SECRET` de 32+ caracteres)
 - **Problemas conocidos:** ninguno
 
 ## Plantilla de entrada
@@ -202,3 +202,80 @@
 
 **Siguiente paso recomendado:**
 - Tras la aprobación del usuario, empezar la **Fase 2**: login del admin, `POST /api/admin/room`, eliminar `/api/dev/room` y `DEV_ROOMS`, panel real y "Jugar yo también".
+
+---
+
+## [2026-12-20] Fase 2 — Administrador
+**Agente/herramienta:** Claude Code (VS Code)
+
+**Qué se hizo:**
+- `POST /api/admin/login`:
+  - credenciales comparadas en tiempo constante (se comparan HMAC de igual longitud y se evalúan usuario y contraseña sin cortocircuito);
+  - 1-1,5 s de retraso en cada fallo;
+  - límites de tamaño;
+  - comprobación de `Origin`;
+  - devuelve un token HMAC-SHA256 que caduca a las 12 h.
+- `POST /api/admin/room` con `Authorization: Bearer`. Se eliminaron `/api/dev/room` y `DEV_ROOMS`.
+- Socket de admin: `hello {role: "admin", adminToken}`. La caducidad se vuelve a comprobar en cada mensaje.
+- Capa de permisos pura (`src/permissions.js`) con niveles `any`, `player`, `playerOrHost` y `admin`.
+- Mensajes `player.kick` y `host.play` ("Jugar yo también"). El registro `isHost` va ligado a la sesión de admin y se mantiene al reconectar.
+- `admin.html` real:
+  - login;
+  - crear sala o volver a una por código;
+  - enlace copiable;
+  - interruptor "Jugar yo también" con nombre;
+  - lista de jugadores con botón "Sacar";
+  - cambiar de sala y cerrar sesión.
+  - La sesión y la sala abierta se guardan en `sessionStorage`.
+- Pantalla del jugador: aviso "El anfitrión te sacó de la sala" y vuelta al formulario.
+- La lista de jugadores pasó a ser un componente compartido (`public/js/ui/player-list.js`).
+
+**Archivos creados/modificados:**
+- `src/auth.js`, `src/permissions.js` — nuevos.
+- `src/room.js`, `src/worker.js`, `src/players.js` (`addHostPlayer`).
+- `public/js/shared/protocol.js`, `public/js/shared/validate.js` — mensajes, errores y códigos de cierre nuevos.
+- `public/admin.html`, `public/js/admin/main.js`, `public/js/admin/session.js`.
+- `public/js/ui/player-list.js`, `public/js/player/main.js`, `public/js/i18n/es.js`, `public/css/base.css`.
+- `.dev.vars.example` — quitado `DEV_ROOMS`; nota sobre la longitud mínima de `SESSION_SECRET`.
+- `test/auth.test.js`, `test/permissions.test.js` (nuevos); `test/validate.test.js`, `test/players.test.js` (ampliados).
+- `AGENT.md` (§4 y §10), `PLAN.md` (casillas de la Fase 2).
+
+**Decisiones tomadas (y por qué):**
+- **Token sin estado** (firmado, no guardado en el servidor). Cualquier token válido administra cualquier sala, porque hay un solo anfitrión. Para cerrar todas las sesiones: cambiar `SESSION_SECRET`.
+- **Caducidad de 12 h:** cubre una noche entera de juego sin volver a iniciar sesión.
+- **Retraso en los fallos de login, sin bloqueo por IP:** un bloqueo real necesitaría estado compartido (otro Durable Object). Queda para la revisión de seguridad de la Fase 8. Mientras tanto, la defensa principal es una contraseña larga en producción.
+- **Anfitrión sin token de jugador:** su registro se liga a la sesión de admin (`room.hostPlayerId`). Así funciona desde cualquier pestaña o dispositivo con sesión de admin, y un jugador no puede reanudarlo (un token vacío no se acepta nunca).
+- **Nombre del anfitrión:** no puede coincidir con el de ningún jugador, ni siquiera desconectado, para no ocupar el lugar de nadie.
+- **Desactivar "Jugar yo también"** borra su registro de jugador. En la Fase 3/6 habrá que revisar qué pasa con sus cartones a mitad de ronda (PLAN §3.8; hay un `TODO` en `onHostPlay`).
+- **Expulsar** borra al jugador y le cierra la conexión, pero no lo veta: puede volver con el enlace. Es una familia; sirve sobre todo para limpiar duplicados o "fantasmas".
+- **Admin que jugaba:** el anfitrión no usa `leave` (deja de jugar con `host.play`) y no puede expulsarse a sí mismo.
+- **Pestañas "Control" / "Mis cartones":** se dejan para la Fase 3, que es cuando hay cartones (su casilla está en esa fase).
+- **Salas antiguas:** al cargarse se completan los campos nuevos (`hostPlays`, `hostPlayerId`), así que las creadas en la Fase 1 siguen funcionando.
+
+**Cómo probarlo en local:**
+1. En `.dev.vars`: `ADMIN_USER`, `ADMIN_PASS` y `SESSION_SECRET` (32+ caracteres). La línea `DEV_ROOMS` ya no hace falta. Reiniciar `npm run dev`.
+2. `npm test` → 54 tests en verde.
+3. http://localhost:8787/admin → contraseña incorrecta: tarda ~1 s y dice "Usuario o contraseña incorrectos". Correcta: aparece "Tus salas".
+4. "Crear sala nueva" → panel con código y enlace. Abrir el enlace en otra ventana (privada) y entrar como jugador: aparece en el panel.
+5. Activar "Jugar yo también" con un nombre: el jugador ve 👑 con ese nombre. Probar con el nombre del jugador → "Ese nombre ya está en uso".
+6. Recargar el panel: vuelve a la misma sala sin pedir contraseña, y el anfitrión sigue jugando con la misma identidad.
+7. "Sacar" a un jugador: le sale "El anfitrión te sacó de la sala" y vuelve al formulario.
+8. Mensaje de admin desde un jugador → `forbidden`. En la página del jugador (http://localhost:8787/?sala=CODIGO), abrir la consola (F12) y pegar:
+   ```js
+   const ws = new WebSocket(`ws://${location.host}/ws${location.search}`);
+   ws.onmessage = (e) => console.log(e.data);
+   ws.onopen = () => {
+     ws.send(JSON.stringify({ t: 'hello', role: 'player', name: 'Pirata' }));
+     setTimeout(() => ws.send(JSON.stringify({ t: 'player.kick', playerId: '0123456789abcdef' })), 500);
+   };
+   ```
+   Debe verse `welcome`, `state` y luego `{"t":"error","code":"forbidden"}`. "Pirata" aparece en el panel; se puede sacar desde allí.
+
+**Resultado de tests:** pasan (6 archivos, 54 tests). Además, 31 comprobaciones de extremo a extremo contra `wrangler dev` con secretos de prueba, en una copia del proyecto sin el `.dev.vars` del usuario. Todas pasan.
+
+**Pendiente / problemas conocidos:**
+- Sin bloqueo por IP tras muchos fallos de login (Fase 8).
+- `.dev.vars` local del usuario: `SESSION_SECRET` sigue siendo el valor de ejemplo. Vale en local; en producción (Fase 9) usar uno aleatorio y una contraseña larga.
+
+**Siguiente paso recomendado:**
+- Tras la aprobación del usuario, empezar la **Fase 3**: cartones (`shared/cards.js` con tests, mensajes `cards.*`, constructor de cartones y pestaña "Mis cartones" del anfitrión).

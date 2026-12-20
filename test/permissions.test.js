@@ -1,0 +1,52 @@
+import { describe, it, expect } from 'vitest';
+import { ACCESS, checkAccess } from '../src/permissions.js';
+import { C2S, ERR } from '../public/js/shared/protocol.js';
+
+const anon = { role: null, playerId: null };
+const player = { role: 'player', playerId: 'p1' };
+const admin = { role: 'admin', playerId: null };
+const hostPlaying = { role: 'admin', playerId: 'h1' };
+
+describe('ACCESS', () => {
+  it('todo tipo de mensaje del cliente tiene nivel de acceso', () => {
+    for (const t of Object.values(C2S)) expect(ACCESS[t], t).toBeDefined();
+  });
+});
+
+describe('checkAccess', () => {
+  it('hello lo puede enviar cualquiera', () => {
+    for (const s of [anon, player, admin]) expect(checkAccess(ACCESS[C2S.HELLO], s, false)).toBeNull();
+  });
+
+  it('sin identificarse solo se puede enviar hello', () => {
+    expect(checkAccess(ACCESS[C2S.LEAVE], anon, false)).toBe(ERR.NOT_JOINED);
+    expect(checkAccess(ACCESS[C2S.PLAYER_KICK], anon, false)).toBe(ERR.NOT_JOINED);
+  });
+
+  it('un jugador NO puede enviar mensajes de admin', () => {
+    expect(checkAccess(ACCESS[C2S.PLAYER_KICK], player, false)).toBe(ERR.FORBIDDEN);
+    expect(checkAccess(ACCESS[C2S.HOST_PLAY], player, true)).toBe(ERR.FORBIDDEN);
+  });
+
+  it('el admin sí puede enviar mensajes de admin', () => {
+    expect(checkAccess(ACCESS[C2S.PLAYER_KICK], admin, false)).toBeNull();
+    expect(checkAccess(ACCESS[C2S.HOST_PLAY], hostPlaying, true)).toBeNull();
+  });
+
+  it('el anfitrión no usa leave (deja de jugar con host.play)', () => {
+    expect(checkAccess(ACCESS[C2S.LEAVE], hostPlaying, true)).toBe(ERR.FORBIDDEN);
+    expect(checkAccess(ACCESS[C2S.LEAVE], player, false)).toBeNull();
+  });
+
+  it('mensajes de jugador del anfitrión: solo con "Jugar yo también" activo', () => {
+    expect(checkAccess('playerOrHost', player, false)).toBeNull();
+    expect(checkAccess('playerOrHost', admin, false)).toBe(ERR.HOST_NOT_PLAYING);
+    expect(checkAccess('playerOrHost', admin, true)).toBe(ERR.HOST_NOT_PLAYING); // sin registro de jugador
+    expect(checkAccess('playerOrHost', hostPlaying, false)).toBe(ERR.HOST_NOT_PLAYING);
+    expect(checkAccess('playerOrHost', hostPlaying, true)).toBeNull();
+  });
+
+  it('tipo desconocido → unknown_type', () => {
+    expect(checkAccess(undefined, admin, true)).toBe(ERR.UNKNOWN_TYPE);
+  });
+});

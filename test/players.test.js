@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { joinPlayer, publicPlayerList, findByToken } from '../src/players.js';
+import { joinPlayer, publicPlayerList, findByToken, addHostPlayer } from '../src/players.js';
 import { ERR } from '../public/js/shared/protocol.js';
 
 let n;
@@ -87,5 +87,29 @@ describe('publicPlayerList', () => {
     expect(list.find((p) => p.name === 'Zoe').connected).toBe(true);
     expect(JSON.stringify(list)).not.toContain('tok');
     expect(Object.keys(list[0]).sort()).toEqual(['connected', 'id', 'isHost', 'name']);
+  });
+});
+
+describe('addHostPlayer', () => {
+  it('crea el registro del anfitrión sin token de jugador', () => {
+    const r = addHostPlayer(players, 'Tía Carmen', ctx());
+    expect(r.ok).toBe(true);
+    expect(r.player).toMatchObject({ name: 'Tía Carmen', isHost: true, token: '' });
+    expect(findByToken(players, '')).toBeUndefined(); // un token vacío no da acceso a nadie
+  });
+
+  it('no puede usar el nombre de ningún jugador, ni siquiera desconectado', () => {
+    joinPlayer(players, { name: 'Ana' }, ctx());
+    expect(addHostPlayer(players, 'ANA', ctx())).toEqual({ ok: false, code: ERR.NAME_TAKEN });
+  });
+
+  it('valida el nombre igual que a los jugadores', () => {
+    expect(addHostPlayer(players, '', ctx())).toEqual({ ok: false, code: ERR.NAME_EMPTY });
+    expect(addHostPlayer(players, '<i>', ctx())).toEqual({ ok: false, code: ERR.NAME_INVALID });
+  });
+
+  it('un jugador no puede tomar el nombre del anfitrión', () => {
+    addHostPlayer(players, 'Anfitrión', ctx());
+    expect(joinPlayer(players, { name: 'anfitrión' }, ctx())).toEqual({ ok: false, code: ERR.NAME_TAKEN });
   });
 });

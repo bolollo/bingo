@@ -5,6 +5,7 @@ import { C2S, CLOSE, ERR, S2C } from '../shared/protocol.js';
 import { isValidRoomCode, normalizeRoomCode, validateName } from '../shared/validate.js';
 import { RoomSocket } from '../net/socket.js';
 import { applyI18n } from '../ui/i18n-dom.js';
+import { renderPlayerList } from '../ui/player-list.js';
 import { clearSession, lastRoom, loadSession, saveSession } from './session.js';
 
 /** @param {string} id */
@@ -31,7 +32,10 @@ const ui = {
 /** Errores que significan "no pudiste entrar": se vuelve al formulario. */
 const JOIN_ERRORS = new Set([
   ERR.NAME_EMPTY, ERR.NAME_TOO_LONG, ERR.NAME_INVALID, ERR.NAME_TAKEN, ERR.ROOM_FULL, ERR.UNKNOWN_PLAYER, ERR.ROOM_NOT_FOUND,
+  ERR.KICKED,
 ]);
+/** Errores tras los que la sesión guardada ya no sirve. */
+const DROP_SESSION = new Set([ERR.UNKNOWN_PLAYER, ERR.ROOM_NOT_FOUND, ERR.KICKED]);
 
 /** @type {{ code: string, name: string, me: { id: string, name: string } | null, socket: RoomSocket | null }} */
 const app = { code: '', name: '', me: null, socket: null };
@@ -72,41 +76,9 @@ function hideBanner() {
   ui.banner.hidden = true;
 }
 
-/** @param {{ id: string, name: string, isHost: boolean, connected: boolean }[]} players */
+/** @param {import('../ui/player-list.js').PublicPlayer[]} players */
 function renderPlayers(players) {
-  const on = players.filter((p) => p.connected).length;
-  ui.playersCount.textContent = es.lobby.playersCount(on, players.length);
-  // Conectados primero; dentro de cada grupo, por nombre (ya viene ordenado del servidor).
-  const sorted = [...players].sort((a, b) => Number(b.connected) - Number(a.connected));
-  ui.playersList.replaceChildren(
-    ...sorted.map((p) => {
-      const li = document.createElement('li');
-      li.className = 'player';
-      li.dataset.connected = String(p.connected);
-      if (p.id === app.me?.id) li.dataset.me = 'true';
-
-      const dot = document.createElement('span');
-      dot.className = 'player__dot';
-      dot.title = p.connected ? es.lobby.connected : es.lobby.disconnected;
-
-      const name = document.createElement('span');
-      name.className = 'player__name';
-      name.textContent = (p.isHost ? '👑 ' : '') + p.name; // textContent: nunca innerHTML con datos de usuario
-
-      li.append(dot, name);
-      if (p.id === app.me?.id) {
-        const you = document.createElement('span');
-        you.className = 'player__tag';
-        you.textContent = es.lobby.you;
-        li.append(you);
-      }
-      const sr = document.createElement('span');
-      sr.className = 'visually-hidden';
-      sr.textContent = p.connected ? es.lobby.connected : es.lobby.disconnected;
-      li.append(sr);
-      return li;
-    })
-  );
+  renderPlayerList(ui.playersList, ui.playersCount, players, { meId: app.me?.id });
 }
 
 // ───────────── Conexión ─────────────
@@ -167,9 +139,9 @@ function onError(code) {
   if (JOIN_ERRORS.has(code)) {
     app.socket?.stop();
     app.socket = null;
-    if (code === ERR.UNKNOWN_PLAYER || code === ERR.ROOM_NOT_FOUND) clearSession(app.code);
+    if (DROP_SESSION.has(code)) clearSession(app.code);
     ui.room.value = app.code;
-    ui.name.value = app.name;
+    ui.name.value = code === ERR.KICKED ? '' : app.name;
     showJoin(code);
     return;
   }

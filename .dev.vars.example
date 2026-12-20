@@ -3,7 +3,5 @@
 ADMIN_USER=anfitrion
 ADMIN_PASS=cambia-esta-clave
 # Cadena larga y aleatoria, p. ej.: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+# Mínimo 32 caracteres. Cambiarla invalida todas las sesiones de admin abiertas.
 SESSION_SECRET=cambia-esto-por-una-cadena-larga-y-aleatoria
-# Solo en local (Fase 1): permite crear salas de prueba sin login desde /admin.html.
-# Nunca configurarlo en producción.
-DEV_ROOMS=1

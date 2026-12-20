@@ -11,28 +11,90 @@
   <script type="module" src="/js/admin/main.js"></script>
 </head>
 <body>
+  <p class="banner" id="conn-banner" role="status" aria-live="polite" hidden>
+    <span id="conn-text"></span>
+  </p>
+
   <main class="app">
     <header class="hero">
       <h1 class="hero__title">Bingo Familia Llatas Plus</h1>
-      <p class="hero__subtitle" data-i18n="devAdmin.title"></p>
+      <p class="hero__subtitle" data-i18n="admin.subtitle"></p>
     </header>
 
-    <section class="card">
-      <p class="note" data-i18n="devAdmin.note"></p>
-      <button class="btn btn--primary" type="button" id="create-btn" data-i18n="devAdmin.create"></button>
-      <p class="form__error" id="create-error" role="alert"></p>
-
-      <div id="created" hidden>
-        <h2 data-i18n="devAdmin.created"></h2>
-        <p class="room-code room-code--big" id="created-code"></p>
+    <!-- Login -->
+    <section class="card" id="login-screen" hidden>
+      <h2 data-i18n="admin.loginTitle"></h2>
+      <form class="form" id="login-form" novalidate>
         <label class="field">
-          <span class="field__label" data-i18n="devAdmin.linkLabel"></span>
-          <input class="input" id="created-link" readonly>
+          <span class="field__label" data-i18n="admin.userLabel"></span>
+          <input class="input" id="login-user" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="128" required>
         </label>
-        <div class="row">
-          <button class="btn" type="button" id="copy-btn" data-i18n="devAdmin.copy"></button>
-          <a class="btn btn--ghost" id="open-link" target="_blank" rel="noopener" data-i18n="devAdmin.open"></a>
-        </div>
+        <label class="field">
+          <span class="field__label" data-i18n="admin.passLabel"></span>
+          <input class="input" id="login-pass" name="password" type="password" autocomplete="current-password" maxlength="128" required>
+        </label>
+        <p class="form__error" id="login-error" role="alert"></p>
+        <button class="btn btn--primary" type="submit" id="login-submit" data-i18n="admin.login"></button>
+      </form>
+    </section>
+
+    <!-- Elegir sala -->
+    <section class="card" id="rooms-screen" hidden>
+      <h2 data-i18n="admin.roomsTitle"></h2>
+      <button class="btn btn--primary btn--block" type="button" id="create-btn" data-i18n="admin.create"></button>
+      <p class="form__error" id="rooms-error" role="alert"></p>
+
+      <form class="form" id="open-form" novalidate>
+        <h3 data-i18n="admin.openTitle"></h3>
+        <label class="field">
+          <span class="field__label" data-i18n="admin.openLabel"></span>
+          <input class="input input--code" id="open-code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="8">
+        </label>
+        <button class="btn" type="submit" data-i18n="admin.open"></button>
+      </form>
+
+      <div class="row">
+        <button class="btn btn--ghost" type="button" data-action="logout" data-i18n="admin.logout"></button>
+      </div>
+    </section>
+
+    <!-- Panel de la sala -->
+    <section class="card" id="panel-screen" hidden>
+      <p class="room-code room-code--big" id="panel-code"></p>
+      <label class="field">
+        <span class="field__label" data-i18n="admin.linkLabel"></span>
+        <input class="input" id="panel-link" readonly>
+      </label>
+      <div class="row">
+        <button class="btn" type="button" id="copy-btn" data-i18n="admin.copy"></button>
+      </div>
+
+      <fieldset class="box" id="host-box">
+        <legend class="box__title">
+          <label class="switch">
+            <input type="checkbox" id="host-toggle">
+            <span data-i18n="admin.hostPlayTitle"></span>
+          </label>
+        </legend>
+        <p class="field__hint" data-i18n="admin.hostPlayHint"></p>
+        <label class="field" id="host-name-field">
+          <span class="field__label" data-i18n="admin.hostNameLabel"></span>
+          <input class="input" id="host-name" maxlength="48" autocomplete="nickname">
+        </label>
+        <p class="host-status" id="host-status" hidden></p>
+        <p class="form__error" id="host-error" role="alert"></p>
+      </fieldset>
+
+      <div class="players">
+        <h3 class="players__title"><span data-i18n="admin.playersTitle"></span> <small id="players-count"></small></h3>
+        <p class="field__hint" id="players-empty" data-i18n="admin.noPlayers"></p>
+        <ul class="players__list" id="players-list"></ul>
+      </div>
+      <p class="form__error" id="panel-error" role="alert"></p>
+
+      <div class="row">
+        <button class="btn btn--ghost" type="button" id="change-room-btn" data-i18n="admin.changeRoom"></button>
+        <button class="btn btn--ghost" type="button" data-action="logout" data-i18n="admin.logout"></button>
       </div>
     </section>
 

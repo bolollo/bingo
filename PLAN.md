@@ -172,12 +172,12 @@ El servidor envía a cada jugador **solo**: su estado, sus cartones y marcas, la
 
 ### Fase 2 — Administrador
 **Objetivo:** solo el anfitrión controla la sala.
-- [ ] `POST /api/admin/login` con comparación en tiempo constante, retraso en fallos y token HMAC con caducidad.
-- [ ] Secretos desde `.dev.vars` (local) y `wrangler secret` (producción).
-- [ ] `admin.html`: login, "Crear sala" (devuelve código y enlace copiable), panel con lista de jugadores y opción de expulsar.
-- [ ] Autorización de mensajes de admin en el servidor. Tests de rechazo de acciones sin permiso.
-- [ ] Cierre/reapertura del panel conserva la sesión (token en `sessionStorage`).
-- [ ] Interruptor "Jugar yo también" (ver 3.8): registro de jugador `isHost`, nombre único, el socket de admin acepta mensajes de jugador solo si `hostPlays` está activo, reconexión conserva su identidad. Tests de permisos.
+- [x] `POST /api/admin/login` con comparación en tiempo constante, retraso en fallos y token HMAC con caducidad.
+- [x] Secretos desde `.dev.vars` (local) y `wrangler secret` (producción).
+- [x] `admin.html`: login, "Crear sala" (devuelve código y enlace copiable), panel con lista de jugadores y opción de expulsar.
+- [x] Autorización de mensajes de admin en el servidor. Tests de rechazo de acciones sin permiso.
+- [x] Cierre/reapertura del panel conserva la sesión (token en `sessionStorage`).
+- [x] Interruptor "Jugar yo también" (ver 3.8): registro de jugador `isHost`, nombre único, el socket de admin acepta mensajes de jugador solo si `hostPlays` está activo, reconexión conserva su identidad. Tests de permisos.
 
 **Aceptación:** sin login no se crea sala ni se ejecutan acciones de admin; con login sí. Probar enviando manualmente un mensaje de admin desde un jugador: se rechaza.
 

@@ -12,6 +12,10 @@ const ROOM_CODE_RE = new RegExp(`^[${ROOM_CODE_ALPHABET}]{${ROOM_CODE_LENGTH}}$`
 
 /** Token de jugador: 128 bits en hexadecimal. */
 export const PLAYER_TOKEN_RE = /^[0-9a-f]{32}$/;
+/** Identificador público de jugador: 64 bits en hexadecimal. */
+export const PLAYER_ID_RE = /^[0-9a-f]{16}$/;
+/** Token de admin: v1.<payload>.<firma>, ambos en base64url. */
+export const ADMIN_TOKEN_RE = /^v1\.[A-Za-z0-9_-]{1,512}\.[A-Za-z0-9_-]{43}$/;
 
 // Caracteres prohibidos en nombres: controles, formato (salvo ZWJ, usado en emojis),
 // privados, sin asignar, sustitutos sueltos, separadores de línea y < >.
@@ -64,15 +68,26 @@ const isPlainObject = (v) =>
  */
 const onlyFields = (obj, allowed) => Object.keys(obj).every((k) => allowed.includes(k));
 
+/** Campo de nombre: texto de tamaño razonable (el contenido se valida con validateName). @param {unknown} v */
+const isNameField = (v) => typeof v === 'string' && v.length <= NAME_MAX * 8;
+
 /** @type {Record<string, (m: Record<string, unknown>) => boolean>} */
 const VALIDATORS = {
   [C2S.HELLO]: (m) =>
-    onlyFields(m, ['t', 'role', 'name', 'playerToken']) &&
-    m.role === 'player' &&
-    (m.name === undefined || (typeof m.name === 'string' && m.name.length <= NAME_MAX * 8)) &&
-    (m.playerToken === undefined || (typeof m.playerToken === 'string' && PLAYER_TOKEN_RE.test(m.playerToken))) &&
-    (m.name !== undefined || m.playerToken !== undefined),
+    m.role === 'admin'
+      ? onlyFields(m, ['t', 'role', 'adminToken']) && typeof m.adminToken === 'string' && ADMIN_TOKEN_RE.test(m.adminToken)
+      : onlyFields(m, ['t', 'role', 'name', 'playerToken']) &&
+        m.role === 'player' &&
+        (m.name === undefined || isNameField(m.name)) &&
+        (m.playerToken === undefined || (typeof m.playerToken === 'string' && PLAYER_TOKEN_RE.test(m.playerToken))) &&
+        (m.name !== undefined || m.playerToken !== undefined),
   [C2S.LEAVE]: (m) => onlyFields(m, ['t']),
+  [C2S.PLAYER_KICK]: (m) =>
+    onlyFields(m, ['t', 'playerId']) && typeof m.playerId === 'string' && PLAYER_ID_RE.test(m.playerId),
+  [C2S.HOST_PLAY]: (m) =>
+    onlyFields(m, ['t', 'enabled', 'name']) &&
+    typeof m.enabled === 'boolean' &&
+    (m.enabled ? isNameField(m.name) : m.name === undefined || isNameField(m.name)),
 };
 
 /**

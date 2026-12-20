@@ -108,4 +108,21 @@ describe('parseClientMessage', () => {
     const big = JSON.stringify({ t: 'hello', role: 'player', name: 'a'.repeat(MAX_MESSAGE_CHARS) });
     expect(parseClientMessage(big)).toEqual({ ok: false, code: ERR.MESSAGE_TOO_LARGE });
   });
+
+  it('valida los mensajes de admin', () => {
+    const tok = 'v1.' + 'a'.repeat(40) + '.' + 'b'.repeat(43);
+    expect(ok({ t: 'hello', role: 'admin', adminToken: tok }).ok).toBe(true);
+    expect(ok({ t: 'hello', role: 'admin', adminToken: 'x' }).ok).toBe(false);
+    expect(ok({ t: 'hello', role: 'admin', adminToken: tok, name: 'Ana' }).ok).toBe(false);
+    expect(ok({ t: 'hello', role: 'player', name: 'Ana', adminToken: tok }).ok).toBe(false);
+
+    expect(ok({ t: 'player.kick', playerId: '0123456789abcdef' }).ok).toBe(true);
+    expect(ok({ t: 'player.kick', playerId: 'nope' }).ok).toBe(false);
+    expect(ok({ t: 'player.kick' }).ok).toBe(false);
+
+    expect(ok({ t: 'host.play', enabled: true, name: 'Tía Carmen' }).ok).toBe(true);
+    expect(ok({ t: 'host.play', enabled: true }).ok).toBe(false); // activar exige nombre
+    expect(ok({ t: 'host.play', enabled: false }).ok).toBe(true);
+    expect(ok({ t: 'host.play', enabled: 'sí', name: 'x' }).ok).toBe(false);
+  });
 });
