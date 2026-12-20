@@ -7,12 +7,17 @@ import { parseClientMessage } from '../public/js/shared/validate.js';
 import { addHostPlayer, joinPlayer, publicPlayerList } from './players.js';
 import { ACCESS, checkAccess } from './permissions.js';
 import { verifyAdminToken } from './auth.js';
-import { newPlayerId, newPlayerToken } from './random.js';
+import { newCardId, newPlayerId, newPlayerToken, randomInt } from './random.js';
+import {
+  addManualCard, addMixedCard, addRandomCards, cardCounts, publicCards, regenerateCard, removeCard, removePlayerCards,
+} from './card-ops.js';
+import { DEFAULT_MAX_CARDS } from '../public/js/shared/constants.js';
 
 /**
  * @typedef {Object} RoomSettings
  * @property {number} maxPlayers
  * @property {boolean} hostPlays
+ * @property {number} maxCardsPerPlayer
  */
 
 /**
@@ -24,6 +29,8 @@ import { newPlayerId, newPlayerToken } from './random.js';
  * @property {RoomSettings} settings
  * @property {string | null} hostPlayerId registro de jugador del anfitrión cuando juega
  * @property {import('./players.js').Players} players
+ * @property {Record<string, import('./card-ops.js').CardRecord>} cards
+ * @property {number} cardSeq
  */
 
 /**
@@ -37,7 +44,9 @@ import { newPlayerId, newPlayerToken } from './random.js';
 /** @typedef {{ SESSION_SECRET?: string }} RoomEnv */
 
 const STORAGE_KEY = 'room';
-const DEFAULT_SETTINGS = Object.freeze({ maxPlayers: 100, hostPlays: false });
+const DEFAULT_SETTINGS = Object.freeze({ maxPlayers: 100, hostPlays: false, maxCardsPerPlayer: DEFAULT_MAX_CARDS });
+/** @type {import('./card-ops.js').CardCtx} */
+const CARD_CTX = { randInt: randomInt, newId: newCardId };
 /** @type {SocketInfo} */
 const ANON = Object.freeze({ role: null, playerId: null });
 
@@ -62,6 +71,8 @@ export class BingoRoom extends DurableObject {
         // Salas creadas en versiones anteriores: completar campos nuevos.
         saved.settings = { ...DEFAULT_SETTINGS, ...saved.settings };
         saved.hostPlayerId ??= null;
+        saved.cards ??= {};
+        saved.cardSeq ??= 0;
       }
       this.room = saved ?? null;
     });
@@ -90,6 +101,8 @@ export class BingoRoom extends DurableObject {
         settings: { ...DEFAULT_SETTINGS },
         hostPlayerId: null,
         players: {},
+        cards: {},
+        cardSeq: 0,
       };
       await this.save();
       return Response.json({ code }, { status: 201 });
@@ -140,6 +153,20 @@ export class BingoRoom extends DurableObject {
           : this.onPlayerHello(ws, /** @type {{ name?: string, playerToken?: string }} */ (msg));
       case C2S.LEAVE:
         return this.onLeave(ws, info);
+      case C2S.CARDS_RANDOM:
+        return this.onCards(ws, info, (room, owner) => addRandomCards(room, owner, /** @type {number} */ (msg.count), CARD_CTX));
+      case C2S.CARDS_MIXED:
+        return this.onCards(ws, info, (room, owner) => addMixedCard(room, owner, msg.fixed, CARD_CTX));
+      case C2S.CARDS_MANUAL:
+        return this.onCards(ws, info, (room, owner) => addManualCard(room, owner, msg.grid, CARD_CTX));
+      case C2S.CARDS_REMOVE:
+        return this.onCards(ws, info, (room, owner) => removeCard(room, owner, /** @type {string} */ (msg.cardId)));
+      case C2S.CARDS_REGENERATE:
+        return this.onCards(ws, info, (room, owner) =>
+          regenerateCard(room, owner, /** @type {string} */ (msg.cardId), CARD_CTX)
+        );
+      case C2S.SETTINGS_UPDATE:
+        return this.onSettings(ws, /** @type {{ maxCardsPerPlayer?: number }} */ (msg));
       case C2S.PLAYER_KICK:
         return this.onKick(ws, /** @type {{ playerId: string }} */ (msg));
       case C2S.HOST_PLAY:
@@ -197,7 +224,7 @@ export class BingoRoom extends DurableObject {
       you: { id: player.id, name: player.name, isHost: false },
       playerToken: player.token,
     });
-    this.send(ws, this.stateFor('player'));
+    this.send(ws, this.stateFor('player', player.id));
     this.broadcastPlayers({ skip: ws }); // ws ya tiene la lista en el estado
   }
 
@@ -208,6 +235,7 @@ export class BingoRoom extends DurableObject {
   async onLeave(ws, info) {
     const id = /** @type {string} */ (info.playerId);
     delete this.state().players[id];
+    removePlayerCards(this.state(), id);
     await this.save();
     for (const s of this.socketsOf(id)) {
       s.serializeAttachment(ANON);
@@ -234,7 +262,7 @@ export class BingoRoom extends DurableObject {
     await this.save();
 
     this.send(ws, { t: S2C.WELCOME, role: 'admin', you: this.hostView() });
-    this.send(ws, this.stateFor('admin'));
+    this.send(ws, this.stateFor('admin', room.hostPlayerId));
     if (room.hostPlayerId) this.broadcastPlayers({ skip: ws }); // el anfitrión que juega vuelve a estar conectado
   }
 
@@ -248,6 +276,7 @@ export class BingoRoom extends DurableObject {
     if (!target) return this.sendError(ws, ERR.PLAYER_NOT_FOUND);
     if (target.isHost) return this.sendError(ws, ERR.FORBIDDEN); // para dejar de jugar: host.play
     delete room.players[target.id];
+    removePlayerCards(room, target.id);
     await this.save();
     for (const s of this.socketsOf(target.id)) {
       s.serializeAttachment(ANON);
@@ -267,7 +296,7 @@ export class BingoRoom extends DurableObject {
     if (msg.enabled) {
       if (room.hostPlayerId) {
         // Ya juega: solo se admite el mismo estado (idempotente).
-        this.send(ws, this.stateFor('admin'));
+        this.send(ws, this.stateFor('admin', room.hostPlayerId));
         return;
       }
       const r = addHostPlayer(room.players, msg.name, { now: Date.now(), newId: () => this.freshPlayerId() });
@@ -276,7 +305,10 @@ export class BingoRoom extends DurableObject {
       room.settings.hostPlays = true;
     } else {
       // TODO(Fase 3/6): con la ronda en curso, retirar también sus cartones de esa ronda (PLAN §3.8).
-      if (room.hostPlayerId) delete room.players[room.hostPlayerId];
+      if (room.hostPlayerId) {
+        delete room.players[room.hostPlayerId];
+        removePlayerCards(room, room.hostPlayerId);
+      }
       room.hostPlayerId = null;
       room.settings.hostPlays = false;
     }
@@ -286,13 +318,57 @@ export class BingoRoom extends DurableObject {
       const info = this.infoOf(s);
       s.serializeAttachment({ ...info, playerId: room.hostPlayerId });
     }
-    const adminState = this.stateFor('admin');
+    const adminState = this.stateFor('admin', room.hostPlayerId);
     const you = this.hostView();
     for (const s of this.adminSockets()) {
       this.send(s, { t: S2C.WELCOME, role: 'admin', you });
       this.send(s, adminState);
     }
     this.broadcastPlayers({ skipAdmins: true });
+  }
+
+  // ───────────── Cartones ─────────────
+
+  /**
+   * Aplica una operación de cartones del jugador (o del anfitrión que juega) que envía el mensaje.
+   * @param {WebSocket} ws
+   * @param {SocketInfo} info
+   * @param {(room: RoomState, ownerId: string) => import('./card-ops.js').CardResult} op
+   */
+  async onCards(ws, info, op) {
+    const room = this.state();
+    const owner = /** @type {string} */ (info.playerId); // checkAccess ya garantizó que existe
+    const r = op(room, owner);
+    if (!r.ok) return this.sendError(ws, r.code, false, r.cell ? { cell: r.cell } : {});
+    await this.save();
+    this.sendCards(owner);
+    this.broadcastPlayers(); // cambia el número de cartones
+  }
+
+  /** Envía sus cartones a todos los sockets de ese jugador. @param {string} ownerId */
+  sendCards(ownerId) {
+    const msg = { t: S2C.CARDS, cards: publicCards(this.state(), ownerId) };
+    for (const s of this.socketsOf(ownerId)) this.send(s, msg);
+  }
+
+  /**
+   * @param {WebSocket} _ws
+   * @param {{ maxCardsPerPlayer?: number }} msg
+   */
+  async onSettings(_ws, msg) {
+    const room = this.state();
+    if (msg.maxCardsPerPlayer !== undefined) room.settings.maxCardsPerPlayer = msg.maxCardsPerPlayer;
+    await this.save();
+    // Los cartones que ya existen se conservan aunque el nuevo límite sea menor; solo impide añadir más.
+    this.broadcastState();
+  }
+
+  /** Estado completo y personalizado a cada socket identificado. */
+  broadcastState() {
+    for (const ws of this.ctx.getWebSockets()) {
+      const { role, playerId } = this.infoOf(ws);
+      if (role) this.send(ws, this.stateFor(role, playerId));
+    }
   }
 
   // ───────────── Sockets ─────────────
@@ -327,18 +403,26 @@ export class BingoRoom extends DurableObject {
   }
 
   /**
-   * Instantánea según el rol. Nunca incluye tokens.
+   * Instantánea según el rol. Nunca incluye tokens ni cartones ajenos.
    * @param {'player' | 'admin'} role
+   * @param {string | null} playerId cuyos cartones se incluyen (el anfitrión, si juega)
    */
-  stateFor(role) {
+  stateFor(role, playerId) {
     const room = this.state();
-    const base = {
+    return {
       t: S2C.STATE,
       room: { code: room.code, status: room.status },
-      players: publicPlayerList(room.players, this.connectedIds()),
+      players: this.playerList(),
+      settings:
+        role === 'admin' ? { ...room.settings } : { maxCardsPerPlayer: room.settings.maxCardsPerPlayer },
+      cards: playerId ? publicCards(room, playerId) : [],
     };
-    if (role !== 'admin') return base;
-    return { ...base, settings: { ...room.settings } };
+  }
+
+  /** @param {WebSocket} [gone] */
+  playerList(gone) {
+    const room = this.state();
+    return publicPlayerList(room.players, this.connectedIds(gone), cardCounts(room));
   }
 
   /** @param {WebSocket} ws @returns {SocketInfo} */
@@ -374,10 +458,7 @@ export class BingoRoom extends DurableObject {
    *   ni recibe nada); skipAdmins: los admin ya recibieron un estado completo
    */
   broadcastPlayers({ skip, gone, skipAdmins = false } = {}) {
-    const msg = JSON.stringify({
-      t: S2C.PLAYERS,
-      players: publicPlayerList(this.state().players, this.connectedIds(gone)),
-    });
+    const msg = JSON.stringify({ t: S2C.PLAYERS, players: this.playerList(gone) });
     for (const ws of this.ctx.getWebSockets()) {
       if (ws === skip || ws === gone) continue;
       const { role } = this.infoOf(ws);
@@ -399,9 +480,9 @@ export class BingoRoom extends DurableObject {
     }
   }
 
-  /** @param {WebSocket} ws @param {string} code @param {boolean} [fatal] */
-  sendError(ws, code, fatal = false) {
-    this.send(ws, { t: S2C.ERROR, code, ...(fatal ? { fatal: true } : {}) });
+  /** @param {WebSocket} ws @param {string} code @param {boolean} [fatal] @param {object} [extra] */
+  sendError(ws, code, fatal = false, extra = {}) {
+    this.send(ws, { t: S2C.ERROR, code, ...extra, ...(fatal ? { fatal: true } : {}) });
   }
 
   /** @param {WebSocket} ws @param {number} code @param {string} reason */

@@ -6,6 +6,8 @@ import { isValidRoomCode, normalizeRoomCode, validateName } from '../shared/vali
 import { RoomSocket } from '../net/socket.js';
 import { applyI18n } from '../ui/i18n-dom.js';
 import { renderPlayerList } from '../ui/player-list.js';
+import { createCardsPanel } from '../ui/cards-panel.js';
+import { MAX_CARDS_LIMIT } from '../shared/constants.js';
 import { clearAdmin, loadAdmin, loadAdminRoom, saveAdmin, saveAdminRoom } from './session.js';
 
 /** @param {string} id */
@@ -39,6 +41,12 @@ const ui = {
   playersList: $('players-list'),
   panelError: $('panel-error'),
   changeRoom: $('change-room-btn'),
+  maxCards: /** @type {HTMLSelectElement} */ ($('max-cards')),
+  tabs: $('tabs'),
+  tabControl: /** @type {HTMLButtonElement} */ ($('tab-control')),
+  tabCards: /** @type {HTMLButtonElement} */ ($('tab-cards')),
+  paneControl: $('pane-control'),
+  paneCards: $('pane-cards'),
 
   banner: $('conn-banner'),
   bannerText: $('conn-text'),
@@ -46,6 +54,8 @@ const ui = {
 
 /** @type {{ code: string, socket: RoomSocket | null, host: { id: string, name: string } | null }} */
 const app = { code: '', socket: null, host: null };
+
+const cardsPanel = createCardsPanel($('host-cards'), { send: (msg) => app.socket?.send(msg) });
 
 /** @param {string} code */
 const errorText = (code) => /** @type {Record<string, string>} */ (es.errors)[code] ?? es.errors.generic;
@@ -202,20 +212,30 @@ function onMessage(msg) {
       break;
     case S2C.STATE:
       ui.hostToggle.checked = Boolean(msg.settings?.hostPlays);
+      ui.maxCards.value = String(msg.settings.maxCardsPerPlayer);
       renderHost();
       renderPlayers(msg.players);
+      cardsPanel.update({
+        cards: msg.cards,
+        maxCards: msg.settings.maxCardsPerPlayer,
+        locked: msg.room.status !== 'lobby',
+      });
+      break;
+    case S2C.CARDS:
+      cardsPanel.update({ cards: msg.cards });
       break;
     case S2C.PLAYERS:
       renderPlayers(msg.players);
       break;
     case S2C.ERROR:
-      onError(msg.code);
+      onError(msg.code, msg.cell);
       break;
   }
 }
 
-/** @param {string} code */
-function onError(code) {
+/** @param {string} code @param {{ row: number, col: number }} [cell] */
+function onError(code, cell) {
+  if (code.startsWith('card') || code === ERR.HOST_NOT_PLAYING) return cardsPanel.showError(code, cell);
   if (code === ERR.AUTH_FAILED || code === ERR.AUTH_EXPIRED) {
     clearAdmin();
     return showLogin(errorText(code));
@@ -232,6 +252,10 @@ function onError(code) {
 
 function renderHost() {
   const playing = Boolean(app.host);
+  // Pestañas solo si el anfitrión juega; en pantallas anchas se ven las dos columnas a la vez (CSS).
+  document.body.dataset.hostPlays = String(playing);
+  ui.tabs.hidden = !playing;
+  if (!playing) selectTab('control');
   ui.hostNameField.hidden = playing;
   ui.hostStatus.hidden = !playing;
   ui.hostStatus.textContent = playing ? es.admin.hostPlaying(app.host?.name ?? '') : '';
@@ -267,6 +291,30 @@ ui.hostToggle.addEventListener('change', () => {
   }
 });
 
+/** @param {'control' | 'cards'} which */
+function selectTab(which) {
+  const cards = which === 'cards';
+  ui.tabControl.setAttribute('aria-selected', String(!cards));
+  ui.tabCards.setAttribute('aria-selected', String(cards));
+  ui.tabControl.tabIndex = cards ? -1 : 0;
+  ui.tabCards.tabIndex = cards ? 0 : -1;
+  ui.paneControl.hidden = cards;
+  ui.paneCards.hidden = !cards;
+}
+
+ui.tabControl.addEventListener('click', () => selectTab('control'));
+ui.tabCards.addEventListener('click', () => selectTab('cards'));
+ui.tabs.addEventListener('keydown', (/** @type {KeyboardEvent} */ ev) => {
+  if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+  const toCards = ui.tabControl.getAttribute('aria-selected') === 'true';
+  selectTab(toCards ? 'cards' : 'control');
+  (toCards ? ui.tabCards : ui.tabControl).focus();
+});
+
+ui.maxCards.addEventListener('change', () => {
+  app.socket?.send({ t: C2S.SETTINGS_UPDATE, maxCardsPerPlayer: Number(ui.maxCards.value) });
+});
+
 ui.copyBtn.addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(ui.link.value);
@@ -281,6 +329,9 @@ ui.copyBtn.addEventListener('click', async () => {
 
 applyI18n(es);
 ui.hostName.value = es.admin.hostDefaultName;
+ui.maxCards.replaceChildren(
+  ...Array.from({ length: MAX_CARDS_LIMIT }, (_, i) => new Option(String(i + 1), String(i + 1)))
+);
 
 if (!loadAdmin()) showLogin();
 else if (isValidRoomCode(loadAdminRoom())) openRoom(loadAdminRoom());

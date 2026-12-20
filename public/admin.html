@@ -6,11 +6,12 @@
   <meta name="theme-color" content="#133d26">
   <meta name="robots" content="noindex">
   <title>Anfitrión · Bingo Familia Llatas Plus</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/theme.css">
   <link rel="stylesheet" href="/css/base.css">
   <script type="module" src="/js/admin/main.js"></script>
 </head>
-<body>
+<body class="page-admin">
   <p class="banner" id="conn-banner" role="status" aria-live="polite" hidden>
     <span id="conn-text"></span>
   </p>
@@ -61,6 +62,14 @@
     <!-- Panel de la sala -->
     <section class="card" id="panel-screen" hidden>
       <p class="room-code room-code--big" id="panel-code"></p>
+
+      <div class="tabs" role="tablist" id="tabs" hidden>
+        <button class="tabs__tab" type="button" role="tab" id="tab-control" aria-controls="pane-control" aria-selected="true" data-i18n="admin.tabControl"></button>
+        <button class="tabs__tab" type="button" role="tab" id="tab-cards" aria-controls="pane-cards" aria-selected="false" tabindex="-1" data-i18n="admin.tabCards"></button>
+      </div>
+
+      <div class="panes">
+      <div role="tabpanel" id="pane-control" aria-labelledby="tab-control">
       <label class="field">
         <span class="field__label" data-i18n="admin.linkLabel"></span>
         <input class="input" id="panel-link" readonly>
@@ -85,6 +94,14 @@
         <p class="form__error" id="host-error" role="alert"></p>
       </fieldset>
 
+      <fieldset class="box">
+        <legend class="box__title" data-i18n="admin.settingsTitle"></legend>
+        <label class="inline-field">
+          <span data-i18n="admin.maxCardsLabel"></span>
+          <select class="input input--small" id="max-cards"></select>
+        </label>
+      </fieldset>
+
       <div class="players">
         <h3 class="players__title"><span data-i18n="admin.playersTitle"></span> <small id="players-count"></small></h3>
         <p class="field__hint" id="players-empty" data-i18n="admin.noPlayers"></p>
@@ -95,6 +112,12 @@
       <div class="row">
         <button class="btn btn--ghost" type="button" id="change-room-btn" data-i18n="admin.changeRoom"></button>
         <button class="btn btn--ghost" type="button" data-action="logout" data-i18n="admin.logout"></button>
+      </div>
+      </div>
+
+      <div role="tabpanel" id="pane-cards" aria-labelledby="tab-cards" hidden>
+        <div id="host-cards"></div>
+      </div>
       </div>
     </section>
 

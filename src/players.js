@@ -81,10 +81,17 @@ export function joinPlayer(players, hello, ctx) {
  * Lista pública (sin tokens), ordenada por nombre.
  * @param {Players} players
  * @param {Set<string>} connectedIds
+ * @param {Map<string, number>} [cardCounts] cuántos cartones tiene cada uno (sin los números)
  */
-export function publicPlayerList(players, connectedIds) {
+export function publicPlayerList(players, connectedIds, cardCounts = new Map()) {
   return Object.values(players)
-    .map((p) => ({ id: p.id, name: p.name, isHost: p.isHost, connected: connectedIds.has(p.id) }))
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      isHost: p.isHost,
+      connected: connectedIds.has(p.id),
+      cardCount: cardCounts.get(p.id) ?? 0,
+    }))
     .sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
 }
 

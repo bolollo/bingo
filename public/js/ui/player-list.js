@@ -2,7 +2,7 @@
 // Lista de jugadores (conectados primero). Solo textContent: los nombres son datos de usuario.
 import { es } from '../i18n/es.js';
 
-/** @typedef {{ id: string, name: string, isHost: boolean, connected: boolean }} PublicPlayer */
+/** @typedef {{ id: string, name: string, isHost: boolean, connected: boolean, cardCount: number }} PublicPlayer */
 
 /**
  * @param {HTMLElement} list    <ul> donde pintar
@@ -35,6 +35,14 @@ export function renderPlayerList(list, counter, players, { meId = null, onKick }
       sr.textContent = `${p.isHost ? es.lobby.host + ', ' : ''}${p.connected ? es.lobby.connected : es.lobby.disconnected}`;
 
       li.append(dot, name, sr);
+      if (p.cardCount > 0) {
+        const cards = document.createElement('span');
+        cards.className = 'player__cards';
+        cards.textContent = es.lobby.cardCount(p.cardCount);
+        cards.title = es.lobby.cardCountLabel(p.cardCount);
+        cards.setAttribute('aria-label', es.lobby.cardCountLabel(p.cardCount));
+        li.append(cards);
+      }
       if (p.id === meId) {
         const you = document.createElement('span');
         you.className = 'player__tag';

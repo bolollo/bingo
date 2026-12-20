@@ -34,3 +34,5 @@ export function randomRoomCode() {
 export const newPlayerToken = () => randomHex(16);
 /** Identificador público de jugador (64 bits). */
 export const newPlayerId = () => randomHex(8);
+/** Identificador de cartón (32 bits; único dentro de la sala). */
+export const newCardId = () => randomHex(4);

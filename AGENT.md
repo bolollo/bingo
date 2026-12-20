@@ -54,6 +54,7 @@ bingo/
 │  ├─ permissions.js         # quién puede enviar cada mensaje (función pura, con tests)
 │  ├─ room.js                # clase Durable Object BingoRoom (orquesta: estado, permisos, difusión)
 │  ├─ players.js             # registro de jugadores (funciones puras, con tests)
+│  ├─ card-ops.js            # cartones de la sala: límite, bloqueo, duplicados (puras, con tests)
 │  ├─ random.js              # aleatoriedad segura (crypto.getRandomValues, sin sesgo)
 │  └─ protocol.js            # reexporta public/js/shared/protocol.js
 ├─ public/                   # todo lo que se sirve al navegador
@@ -64,6 +65,8 @@ bingo/
 │  │  ├─ shared/             # LÓGICA PURA usada por servidor y cliente (sin DOM, sin APIs de Workers)
 │  │  │  ├─ constants.js  protocol.js  cards.js  patterns.js  validate.js  prizes.js
 │  │  ├─ net/socket.js       # WebSocket con reconexión y ping
+│  │  ├─ ui/card-view.js     # dibuja un cartón (vista, editor y, desde la Fase 4, marcado)
+│  │  ├─ ui/cards-panel.js   # "Mis cartones": carrusel, al azar, editor mixto/manual (jugador y anfitrión)
 │  │  ├─ player/  admin/     # pantallas
 │  │  ├─ ui/                 # drum.js, sound.js, voice.js, confetti.js...
 │  │  └─ i18n/es.js          # TODOS los textos visibles
@@ -138,7 +141,7 @@ Probar con gente de fuera antes de desplegar (opcional): un túnel gratuito tipo
 
 ## 10. Protocolo WebSocket
 
-Definido en la Fase 1 y ampliado en la Fase 2. Constantes en `public/js/shared/protocol.js` (reexportadas por `src/protocol.js`). Validación de forma de cada mensaje entrante en `public/js/shared/validate.js` (`parseClientMessage`). **Quién** puede enviar cada tipo, en `src/permissions.js` (`ACCESS` + `checkAccess`): todo tipo nuevo debe añadirse a `ACCESS` (hay un test que lo exige).
+Definido en la Fase 1 y ampliado en las Fases 2 y 3. Constantes en `public/js/shared/protocol.js` (reexportadas por `src/protocol.js`). Validación de forma de cada mensaje entrante en `public/js/shared/validate.js` (`parseClientMessage`). **Quién** puede enviar cada tipo, en `src/permissions.js` (`ACCESS` + `checkAccess`): todo tipo nuevo debe añadirse a `ACCESS` (hay un test que lo exige).
 
 **Conexión:** `GET /ws?sala=CODIGO` (código de 4 consonantes, alfabeto `BCDFGHJKMNPRSTVWXZ`). El Worker rechaza con HTTP 400 un código mal formado y con 403 un `Origin` de otro sitio (sin `Origin`, como en los bots de prueba, se permite). Si la sala no existe, el socket se abre solo para enviar `error room_not_found` y se cierra con 4004.
 
@@ -165,7 +168,15 @@ Un socket sin identificar que envía algo distinto de `hello` → `not_joined`. 
 | `hello` (admin) | `role: "admin"`, `adminToken` | any | Token inválido → `auth_failed`; caducado → `auth_expired`; ambos fatales (cierre 4005). Puede haber varias pestañas de admin a la vez. |
 | `leave` | — | player | Borra al jugador de la sala (su nombre queda libre) y cierra con 4000. |
 | `player.kick` | `playerId` (16 hex) | admin | Borra al jugador y cierra sus sockets con `kicked` (4002). Puede volver a entrar con el enlace. No se puede expulsar al anfitrión (→ `forbidden`). |
-| `host.play` | `enabled`, `name` (obligatorio si `enabled`) | admin | Activa o desactiva "Jugar yo también". El nombre del anfitrión no puede coincidir con el de **ningún** jugador, ni siquiera desconectado (→ `name_taken`). |
+| `host.play` | `enabled`, `name` (obligatorio si `enabled`) | admin | Activa o desactiva "Jugar yo también". El nombre del anfitrión no puede coincidir con el de **ningún** jugador, ni siquiera desconectado (→ `name_taken`). Al desactivarlo se borran sus cartones. |
+| `settings.update` | `maxCardsPerPlayer?` (1-10) | admin | Al menos un campo. Los cartones existentes se conservan aunque el nuevo límite sea menor. Todos reciben un `state` nuevo. |
+| `cards.random` | `count` (1-10) | playerOrHost | Añade `count` cartones al azar. Si se pasaría del límite → `card_limit` y no añade ninguno. |
+| `cards.mixed` | `fixed`: 5×5 de enteros 0-75 o `null` (vacía) | playerOrHost | El servidor completa los `null` al azar. Si no hay ningún `null`, equivale a manual. |
+| `cards.manual` | `grid`: 5×5 de enteros 0-75 | playerOrHost | Las 24 casillas rellenas; el centro, `0`. |
+| `cards.remove` | `cardId` (8 hex) | playerOrHost | Solo los propios (ajeno o inexistente → `card_not_found`). |
+| `cards.regenerate` | `cardId` | playerOrHost | Cambia los números al azar conservando el id y la posición. |
+
+Todos los `cards.*` fallan con `cards_locked` si la sala no está en `lobby`. Los cartones inválidos devuelven `error` con `cell: {row, col}` (fila y columna 0-4) cuando el fallo está en una casilla concreta: `card_shape`, `card_center`, `card_out_of_range`, `card_repeated`, `card_incomplete`. Un cartón idéntico (mismos números en las mismas casillas) a otro de la sala → `card_duplicate`. Salir, ser expulsado o dejar de jugar (anfitrión) borra los cartones de ese jugador.
 
 Un segundo `hello` en un socket ya identificado → `already_joined` (un jugador no puede "subir" a admin). Si la sesión de admin caduca con el socket abierto, el siguiente mensaje recibe `auth_expired` y se cierra con 4005.
 
@@ -174,11 +185,12 @@ Un segundo `hello` en un socket ya identificado → `already_joined` (un jugador
 | `t` | Campos | A quién |
 |---|---|---|
 | `welcome` | `role`, `you`, `playerToken` (solo jugadores) | Al socket que acaba de entrar. Para admin, `you` es su registro de jugador (`{id, name, isHost: true}`) o `null` si no juega. También se reenvía a los sockets de admin al cambiar `host.play`. |
-| `state` | `room: {code, status}`, `players`, y solo para admin: `settings: {maxPlayers, hostPlays}` | Al entrar o reconectar, y a los admin tras `host.play`. |
-| `players` | `players: [{id, name, isHost, connected}]` | A todos los sockets identificados (jugadores y admin) cuando cambia la lista. Ordenada por nombre. Nunca lleva tokens. |
+| `state` | `room: {code, status}`, `players`, `settings` (jugador: `{maxCardsPerPlayer}`; admin: todos los ajustes), `cards` (los propios; para admin, los del anfitrión si juega) | Al entrar o reconectar, a los admin tras `host.play` y a todos tras `settings.update`. |
+| `players` | `players: [{id, name, isHost, connected, cardCount}]` | A todos los sockets identificados (jugadores y admin) cuando cambia la lista o el número de cartones de alguien. Ordenada por nombre. Nunca lleva tokens ni números de cartones. |
+| `cards` | `cards: [{id, grid}]` | Solo a los sockets del dueño tras cualquier cambio en sus cartones. |
 | `error` | `code`, `fatal?` | Al socket que causó el error. Los textos de cada `code` están en `i18n/es.js` → `errors`. |
 
-**Códigos de error:** `bad_message`, `message_too_large`, `unknown_type`, `room_not_found`, `room_full`, `name_empty`, `name_too_long`, `name_invalid`, `name_taken`, `unknown_player`, `not_joined`, `already_joined`, `session_replaced`, `forbidden`, `host_not_playing`, `auth_failed`, `auth_expired`, `kicked`, `player_not_found`.
+**Códigos de error:** `bad_message`, `message_too_large`, `unknown_type`, `room_not_found`, `room_full`, `name_empty`, `name_too_long`, `name_invalid`, `name_taken`, `unknown_player`, `not_joined`, `already_joined`, `session_replaced`, `forbidden`, `host_not_playing`, `auth_failed`, `auth_expired`, `kicked`, `player_not_found`, `card_limit`, `cards_locked`, `card_not_found`, `card_shape`, `card_center`, `card_out_of_range`, `card_repeated`, `card_incomplete`, `card_duplicate`.
 
 **Códigos de cierre propios** (el cliente no reintenta con ellos): `4000` salió de la sala · `4001` sesión sustituida por otra pestaña o dispositivo · `4002` expulsado · `4004` sala inexistente · `4005` sesión de admin inválida o caducada.
 

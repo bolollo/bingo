@@ -2,6 +2,7 @@
 // Validación pura de datos de entrada (nombres, códigos de sala, mensajes).
 // La usa el servidor (autoridad) y el cliente (para avisar antes de enviar).
 import { C2S, ERR, MAX_MESSAGE_CHARS } from './protocol.js';
+import { GRID_SIZE, MAX_CARDS_LIMIT, TOTAL_BALLS } from './constants.js';
 
 export const NAME_MAX = 24;
 
@@ -14,6 +15,8 @@ const ROOM_CODE_RE = new RegExp(`^[${ROOM_CODE_ALPHABET}]{${ROOM_CODE_LENGTH}}$`
 export const PLAYER_TOKEN_RE = /^[0-9a-f]{32}$/;
 /** Identificador público de jugador: 64 bits en hexadecimal. */
 export const PLAYER_ID_RE = /^[0-9a-f]{16}$/;
+/** Identificador de cartón: 32 bits en hexadecimal. */
+export const CARD_ID_RE = /^[0-9a-f]{8}$/;
 /** Token de admin: v1.<payload>.<firma>, ambos en base64url. */
 export const ADMIN_TOKEN_RE = /^v1\.[A-Za-z0-9_-]{1,512}\.[A-Za-z0-9_-]{43}$/;
 
@@ -71,6 +74,28 @@ const onlyFields = (obj, allowed) => Object.keys(obj).every((k) => allowed.inclu
 /** Campo de nombre: texto de tamaño razonable (el contenido se valida con validateName). @param {unknown} v */
 const isNameField = (v) => typeof v === 'string' && v.length <= NAME_MAX * 8;
 
+/**
+ * Forma de una cuadrícula 5×5 de enteros 0-75 (o null si se permite). Las reglas del bingo
+ * (rangos por columna, repetidos, centro) las comprueba shared/cards.js.
+ * @param {unknown} g
+ * @param {boolean} allowNull
+ */
+const isGridShape = (g, allowNull) =>
+  Array.isArray(g) &&
+  g.length === GRID_SIZE &&
+  g.every(
+    (row) =>
+      Array.isArray(row) &&
+      row.length === GRID_SIZE &&
+      row.every((v) => (allowNull && v === null) || (Number.isInteger(v) && v >= 0 && v <= TOTAL_BALLS))
+  );
+
+/** @param {unknown} v @param {number} min @param {number} max */
+const isIntIn = (v, min, max) => Number.isInteger(v) && /** @type {number} */ (v) >= min && /** @type {number} */ (v) <= max;
+
+/** @param {unknown} v */
+const isCardId = (v) => typeof v === 'string' && CARD_ID_RE.test(v);
+
 /** @type {Record<string, (m: Record<string, unknown>) => boolean>} */
 const VALIDATORS = {
   [C2S.HELLO]: (m) =>
@@ -82,6 +107,15 @@ const VALIDATORS = {
         (m.playerToken === undefined || (typeof m.playerToken === 'string' && PLAYER_TOKEN_RE.test(m.playerToken))) &&
         (m.name !== undefined || m.playerToken !== undefined),
   [C2S.LEAVE]: (m) => onlyFields(m, ['t']),
+  [C2S.CARDS_RANDOM]: (m) => onlyFields(m, ['t', 'count']) && isIntIn(m.count, 1, MAX_CARDS_LIMIT),
+  [C2S.CARDS_MIXED]: (m) => onlyFields(m, ['t', 'fixed']) && isGridShape(m.fixed, true),
+  [C2S.CARDS_MANUAL]: (m) => onlyFields(m, ['t', 'grid']) && isGridShape(m.grid, false),
+  [C2S.CARDS_REMOVE]: (m) => onlyFields(m, ['t', 'cardId']) && isCardId(m.cardId),
+  [C2S.CARDS_REGENERATE]: (m) => onlyFields(m, ['t', 'cardId']) && isCardId(m.cardId),
+  [C2S.SETTINGS_UPDATE]: (m) =>
+    onlyFields(m, ['t', 'maxCardsPerPlayer']) &&
+    Object.keys(m).length > 1 &&
+    (m.maxCardsPerPlayer === undefined || isIntIn(m.maxCardsPerPlayer, 1, MAX_CARDS_LIMIT)),
   [C2S.PLAYER_KICK]: (m) =>
     onlyFields(m, ['t', 'playerId']) && typeof m.playerId === 'string' && PLAYER_ID_RE.test(m.playerId),
   [C2S.HOST_PLAY]: (m) =>

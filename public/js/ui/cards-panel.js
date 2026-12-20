@@ -1,0 +1,297 @@
+// @ts-check
+// Panel "Mis cartones": carrusel, pedir cartones al azar y editor (mixto/manual).
+// Lo usan la pantalla del jugador y la pestaña "Mis cartones" del anfitrión.
+// El servidor valida todo; aquí solo se ayuda a no equivocarse.
+import { es } from '../i18n/es.js';
+import { C2S } from '../shared/protocol.js';
+import { COLUMN_RANGES, LETTERS } from '../shared/constants.js';
+import { checkGrid, emptyPartial, hasEmptyCells, isCenter } from '../shared/cards.js';
+import { renderCard } from './card-view.js';
+
+/** @typedef {{ id: string, grid: number[][] }} PublicCard */
+/** @typedef {{ row: number, col: number }} Cell */
+
+/**
+ * @param {string} tag
+ * @param {string} [className]
+ * @param {string} [text]
+ */
+function el(tag, className, text) {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+/** @param {string} text @param {string} [variant] */
+function button(text, variant = '') {
+  const b = /** @type {HTMLButtonElement} */ (el('button', `btn ${variant}`.trim(), text));
+  b.type = 'button';
+  return b;
+}
+
+/**
+ * @param {HTMLElement} container
+ * @param {{ send: (msg: object) => void }} io
+ */
+export function createCardsPanel(container, { send }) {
+  /** @type {{ cards: PublicCard[], maxCards: number, locked: boolean }} */
+  const data = { cards: [], maxCards: 4, locked: false };
+  /** Estado del editor. */
+  const ed = {
+    open: false,
+    /** @type {(number | null)[][]} */
+    grid: emptyPartial(),
+    /** @type {Cell | null} */
+    selected: null,
+    /** @type {Cell | null} */
+    errorCell: null,
+    pending: false,
+  };
+  let pendingAction = false;
+
+  // ── Estructura ──
+  const root = el('section', 'cards-panel');
+  const head = el('div', 'cards-panel__head');
+  const title = el('h3', 'cards-panel__title', es.cards.title);
+  const count = el('span', 'cards-panel__count');
+  head.append(title, count);
+
+  const lockedNote = el('p', 'note cards-panel__locked', es.cards.locked);
+  const emptyNote = el('p', 'note', es.cards.empty);
+  const carousel = el('div', 'carousel');
+  carousel.setAttribute('role', 'list');
+  const error = el('p', 'form__error');
+  error.setAttribute('role', 'alert');
+
+  // Pedir al azar / abrir editor
+  const addZone = el('div', 'cards-panel__add');
+  const randomRow = el('div', 'row row--center');
+  const randomLabel = /** @type {HTMLLabelElement} */ (el('label', 'inline-field'));
+  const randomSelect = /** @type {HTMLSelectElement} */ (el('select', 'input input--small'));
+  randomLabel.append(el('span', '', es.cards.randomLabel), randomSelect);
+  const randomBtn = button(es.cards.randomGo, 'btn--primary');
+  randomRow.append(randomLabel, randomBtn);
+  const atLimit = el('p', 'note');
+  const buildBtn = button(es.cards.build, 'btn--ghost');
+  addZone.append(randomRow, atLimit, buildBtn);
+
+  // Editor
+  const editor = el('div', 'editor');
+  const edTitle = el('h4', 'editor__title', es.cards.editorTitle);
+  const edHint = el('p', 'field__hint', es.cards.editorHint);
+  const edCard = el('div', 'editor__card');
+  const picker = el('div', 'picker');
+  const pickerTitle = el('p', 'picker__title');
+  const pickerNums = el('div', 'picker__numbers');
+  const clearCellBtn = button(es.cards.clearCell, 'btn--small btn--ghost');
+  picker.append(pickerTitle, pickerNums, clearCellBtn);
+  const edError = el('p', 'form__error');
+  edError.setAttribute('role', 'alert');
+  const edActions = el('div', 'row');
+  const saveBtn = button('', 'btn--primary');
+  const clearAllBtn = button(es.cards.clearAll, 'btn--ghost');
+  const cancelBtn = button(es.cards.cancel, 'btn--ghost');
+  edActions.append(saveBtn, clearAllBtn, cancelBtn);
+  editor.append(edTitle, edHint, edCard, picker, edError, edActions);
+
+  root.append(head, lockedNote, emptyNote, carousel, error, addZone, editor);
+  container.replaceChildren(root);
+
+  // ── Pintado ──
+  function render() {
+    const n = data.cards.length;
+    const room = Math.max(0, data.maxCards - n);
+    count.textContent = es.cards.count(n, data.maxCards);
+    lockedNote.hidden = !data.locked;
+    emptyNote.hidden = n > 0 || data.locked;
+
+    carousel.replaceChildren(
+      ...data.cards.map((card, i) => {
+        const item = el('figure', 'carousel__item');
+        item.setAttribute('role', 'listitem');
+        item.append(renderCard(card.grid, { label: es.cards.cardLabel(i + 1) }));
+        const cap = el('figcaption', 'carousel__caption');
+        cap.append(el('span', '', es.cards.cardLabel(i + 1)));
+        if (!data.locked) {
+          const regen = button(es.cards.regenerate, 'btn--small');
+          regen.setAttribute('aria-label', es.cards.regenerateLabel(i + 1));
+          regen.addEventListener('click', () => act({ t: C2S.CARDS_REGENERATE, cardId: card.id }));
+          const del = button(es.cards.remove, 'btn--small btn--ghost');
+          del.setAttribute('aria-label', es.cards.removeLabel(i + 1));
+          del.addEventListener('click', () => act({ t: C2S.CARDS_REMOVE, cardId: card.id }));
+          cap.append(regen, del);
+        }
+        item.append(cap);
+        return item;
+      })
+    );
+
+    addZone.hidden = data.locked || ed.open;
+    randomRow.hidden = room === 0;
+    atLimit.hidden = room > 0;
+    atLimit.textContent = es.cards.atLimit(data.maxCards);
+    buildBtn.hidden = room === 0;
+    const prev = Number(randomSelect.value) || 1;
+    randomSelect.replaceChildren(
+      ...Array.from({ length: room }, (_, i) => {
+        const o = /** @type {HTMLOptionElement} */ (el('option', '', String(i + 1)));
+        o.value = String(i + 1);
+        return o;
+      })
+    );
+    randomSelect.value = String(Math.min(prev, room) || 1);
+
+    // Si se llegó al límite o se bloqueó con el editor abierto, se cierra.
+    if (ed.open && (data.locked || room === 0)) closeEditor();
+    editor.hidden = !ed.open;
+    if (ed.open) renderEditor();
+  }
+
+  function renderEditor() {
+    edCard.replaceChildren(
+      renderCard(ed.grid, {
+        label: es.cards.editorTitle,
+        selected: ed.selected,
+        errorCell: ed.errorCell,
+        onCellClick: (row, col) => {
+          ed.selected = { row, col };
+          ed.errorCell = null;
+          renderEditor();
+        },
+      })
+    );
+
+    const sel = ed.selected;
+    clearCellBtn.hidden = !sel;
+    if (!sel) {
+      pickerTitle.textContent = es.cards.pickerHint;
+      pickerNums.replaceChildren();
+    } else {
+      const [min, max] = COLUMN_RANGES[sel.col];
+      pickerTitle.textContent = es.cards.pickerTitle(LETTERS[sel.col], min, max);
+      const usedInCol = new Set(ed.grid.map((row, r) => (r === sel.row ? null : row[sel.col])));
+      const current = ed.grid[sel.row][sel.col];
+      pickerNums.replaceChildren(
+        ...Array.from({ length: max - min + 1 }, (_, i) => {
+          const n = min + i;
+          const b = button(String(n), 'btn--num');
+          b.disabled = usedInCol.has(n);
+          if (n === current) b.classList.add('is-selected');
+          b.setAttribute('aria-pressed', String(n === current));
+          b.addEventListener('click', () => setCell(sel, n));
+          return b;
+        })
+      );
+    }
+
+    const full = !hasEmptyCells(ed.grid);
+    saveBtn.textContent = ed.pending ? es.cards.saving : full ? es.cards.saveFull : es.cards.saveMixed;
+    saveBtn.disabled = ed.pending;
+  }
+
+  /** @param {Cell} cell @param {number | null} value */
+  function setCell(cell, value) {
+    ed.grid[cell.row][cell.col] = value;
+    ed.errorCell = null;
+    edError.textContent = '';
+    // Avanzar a la siguiente casilla vacía (por filas) para rellenar rápido.
+    ed.selected = value === null ? cell : nextEmpty(cell) ?? cell;
+    renderEditor();
+  }
+
+  /** @param {Cell} from */
+  function nextEmpty(from) {
+    for (let k = from.row * 5 + from.col + 1; k < 25; k++) {
+      const r = Math.floor(k / 5);
+      const c = k % 5;
+      if (!isCenter(r, c) && ed.grid[r][c] === null) return { row: r, col: c };
+    }
+    return null;
+  }
+
+  function openEditor() {
+    ed.open = true;
+    ed.grid = emptyPartial();
+    ed.selected = { row: 0, col: 0 };
+    ed.errorCell = null;
+    ed.pending = false;
+    edError.textContent = '';
+    error.textContent = '';
+    render();
+    editor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function closeEditor() {
+    ed.open = false;
+    ed.pending = false;
+    ed.selected = null;
+  }
+
+  /** Acción sobre la lista (pedir, cambiar, quitar). @param {object} msg */
+  function act(msg) {
+    error.textContent = '';
+    pendingAction = true;
+    send(msg);
+  }
+
+  // ── Eventos ──
+  randomBtn.addEventListener('click', () => act({ t: C2S.CARDS_RANDOM, count: Number(randomSelect.value) || 1 }));
+  buildBtn.addEventListener('click', openEditor);
+  cancelBtn.addEventListener('click', () => {
+    closeEditor();
+    render();
+  });
+  clearAllBtn.addEventListener('click', () => {
+    ed.grid = emptyPartial();
+    ed.selected = { row: 0, col: 0 };
+    ed.errorCell = null;
+    edError.textContent = '';
+    renderEditor();
+  });
+  clearCellBtn.addEventListener('click', () => ed.selected && setCell(ed.selected, null));
+
+  saveBtn.addEventListener('click', () => {
+    const full = !hasEmptyCells(ed.grid);
+    // Comprobación previa en el cliente: mismo código que el servidor.
+    const check = checkGrid(ed.grid, { partial: !full });
+    if (!check.ok) return showEditorError(check.code, check.cell);
+    ed.pending = true;
+    renderEditor();
+    send(full ? { t: C2S.CARDS_MANUAL, grid: ed.grid } : { t: C2S.CARDS_MIXED, fixed: ed.grid });
+  });
+
+  /** @param {string} code @param {Cell} [cell] */
+  function showEditorError(code, cell) {
+    ed.pending = false;
+    ed.errorCell = cell ?? null;
+    if (cell) ed.selected = cell;
+    edError.textContent = /** @type {Record<string, string>} */ (es.errors)[code] ?? es.errors.generic;
+    renderEditor();
+  }
+
+  render();
+
+  return {
+    /**
+     * @param {{ cards?: PublicCard[], maxCards?: number, locked?: boolean }} next
+     */
+    update(next) {
+      const cardsChanged = next.cards !== undefined;
+      Object.assign(data, Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined)));
+      if (cardsChanged) {
+        if (ed.pending) closeEditor(); // el servidor aceptó el cartón del editor
+        if (pendingAction) error.textContent = '';
+        pendingAction = false;
+      }
+      render();
+    },
+
+    /** @param {string} code @param {Cell} [cell] */
+    showError(code, cell) {
+      pendingAction = false;
+      if (ed.open && ed.pending) return showEditorError(code, cell);
+      error.textContent = /** @type {Record<string, string>} */ (es.errors)[code] ?? es.errors.generic;
+    },
+  };
+}

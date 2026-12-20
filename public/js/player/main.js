@@ -6,6 +6,7 @@ import { isValidRoomCode, normalizeRoomCode, validateName } from '../shared/vali
 import { RoomSocket } from '../net/socket.js';
 import { applyI18n } from '../ui/i18n-dom.js';
 import { renderPlayerList } from '../ui/player-list.js';
+import { createCardsPanel } from '../ui/cards-panel.js';
 import { clearSession, lastRoom, loadSession, saveSession } from './session.js';
 
 /** @param {string} id */
@@ -28,6 +29,8 @@ const ui = {
   bannerText: $('conn-text'),
   bannerAction: /** @type {HTMLButtonElement} */ ($('conn-action')),
 };
+
+const cardsPanel = createCardsPanel($('cards-panel'), { send: (msg) => app.socket?.send(msg) });
 
 /** Errores que significan "no pudiste entrar": se vuelve al formulario. */
 const JOIN_ERRORS = new Set([
@@ -123,19 +126,28 @@ function onMessage(msg) {
       break;
     case S2C.STATE:
       renderPlayers(msg.players);
+      cardsPanel.update({
+        cards: msg.cards,
+        maxCards: msg.settings.maxCardsPerPlayer,
+        locked: msg.room.status !== 'lobby',
+      });
+      break;
+    case S2C.CARDS:
+      cardsPanel.update({ cards: msg.cards });
       break;
     case S2C.PLAYERS:
       renderPlayers(msg.players);
       break;
     case S2C.ERROR:
-      onError(msg.code);
+      onError(msg.code, msg.cell);
       break;
   }
 }
 
-/** @param {string} code */
-function onError(code) {
+/** @param {string} code @param {{ row: number, col: number }} [cell] */
+function onError(code, cell) {
   if (code === ERR.SESSION_REPLACED) return; // lo gestiona onFatal
+  if (code.startsWith('card')) return cardsPanel.showError(code, cell);
   if (JOIN_ERRORS.has(code)) {
     app.socket?.stop();
     app.socket = null;

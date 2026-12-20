@@ -24,6 +24,8 @@ export const es = Object.freeze({
     playersCount: (/** @type {number} */ on, /** @type {number} */ total) =>
       total === 1 ? `${on} de 1 conectado` : `${on} de ${total} conectados`,
     you: '(tú)',
+    cardCount: (/** @type {number} */ n) => (n === 1 ? '🎴 1' : `🎴 ${n}`),
+    cardCountLabel: (/** @type {number} */ n) => (n === 1 ? '1 cartón' : `${n} cartones`),
     host: 'Anfitrión',
     connected: 'Conectado',
     disconnected: 'Desconectado',
@@ -36,6 +38,38 @@ export const es = Object.freeze({
     reconnecting: 'Se fue la señal. Reconectando…',
     replaced: 'Abriste el juego en otra pestaña o dispositivo.',
     useHere: 'Jugar aquí',
+  },
+
+  cards: {
+    title: 'Mis cartones',
+    count: (/** @type {number} */ n, /** @type {number} */ max) => `${n} de ${max}`,
+    empty: 'Todavía no tienes cartones. ¡Pide unos al azar o arma el tuyo!',
+    locked: 'La ronda está en curso: tus cartones quedan bloqueados hasta la próxima.',
+    atLimit: (/** @type {number} */ max) => `Ya tienes los ${max} cartones permitidos.`,
+    cardLabel: (/** @type {number} */ i) => `Cartón ${i}`,
+    freeCell: 'Casilla libre',
+    cellLabel: (/** @type {string} */ letter, /** @type {number} */ row, /** @type {number | null} */ v) =>
+      `${letter}, fila ${row}: ${v === null ? 'vacía' : v}`,
+    regenerate: 'Cambiar',
+    regenerateLabel: (/** @type {number} */ i) => `Cambiar el cartón ${i} por otro al azar`,
+    remove: 'Quitar',
+    removeLabel: (/** @type {number} */ i) => `Quitar el cartón ${i}`,
+
+    randomLabel: 'Cartones al azar',
+    randomGo: 'Dame cartones',
+    build: 'Armar mi cartón',
+
+    editorTitle: 'Arma tu cartón',
+    editorHint: 'Toca una casilla y elige su número. Puedes ponerlos todos o solo tus favoritos: los que dejes vacíos los completamos al azar.',
+    pickerTitle: (/** @type {string} */ letter, /** @type {number} */ min, /** @type {number} */ max) =>
+      `Columna ${letter} (${min} a ${max})`,
+    pickerHint: 'Toca una casilla del cartón para elegir su número.',
+    clearCell: 'Vaciar casilla',
+    saveFull: 'Guardar cartón',
+    saveMixed: 'Completar el resto al azar',
+    clearAll: 'Vaciar todo',
+    cancel: 'Cancelar',
+    saving: 'Guardando…',
   },
 
   /** Mensaje para cada código de error del servidor (ver shared/protocol.js). */
@@ -59,6 +93,15 @@ export const es = Object.freeze({
     auth_expired: 'Tu sesión de anfitrión caducó. Vuelve a entrar.',
     kicked: 'El anfitrión te sacó de la sala.',
     player_not_found: 'Ese jugador ya no está en la sala.',
+    card_limit: 'Ya tienes el máximo de cartones permitido.',
+    cards_locked: 'La ronda ya empezó: los cartones no se pueden cambiar hasta la próxima.',
+    card_not_found: 'Ese cartón ya no existe.',
+    card_shape: 'El cartón no tiene el formato correcto.',
+    card_center: 'La casilla del centro es libre.',
+    card_out_of_range: 'Ese número no va en esa columna.',
+    card_repeated: 'Hay un número repetido en la misma columna.',
+    card_incomplete: 'Faltan casillas por rellenar.',
+    card_duplicate: 'Alguien de la sala ya tiene un cartón idéntico. Cambia algún número.',
     generic: 'Algo salió mal. Inténtalo de nuevo.',
   },
 
@@ -93,6 +136,12 @@ export const es = Object.freeze({
     hostNameLabel: 'Tu nombre en la sala',
     hostDefaultName: 'Anfitrión',
     hostPlaying: (/** @type {string} */ name) => `Juegas como 👑 ${name}`,
+
+    tabControl: 'Control',
+    tabCards: 'Mis cartones',
+    settingsTitle: 'Ajustes de la sala',
+    maxCardsLabel: 'Cartones por jugador (máximo)',
+    cardCount: (/** @type {number} */ n) => (n === 1 ? '1 cartón' : `${n} cartones`),
 
     playersTitle: 'Jugadores',
     noPlayers: 'Todavía no ha entrado nadie. ¡Comparte el enlace!',

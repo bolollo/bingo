@@ -183,12 +183,12 @@ El servidor envía a cada jugador **solo**: su estado, sus cartones y marcas, la
 
 ### Fase 3 — Cartones
 **Objetivo:** cada jugador arma sus cartones.
-- [ ] `shared/cards.js`: generación aleatoria, completar mixto, validar manual, detección de duplicados. Tests exhaustivos (rangos, sin repetidos, centro libre).
-- [ ] Mensajes `cards.*` y límite por jugador.
-- [ ] UI: elegir cuántos aleatorios; modo mixto; constructor manual con selector por columna; borrar y regenerar un cartón.
-- [ ] Vista de "mis cartones" (carrusel horizontal en móvil).
-- [ ] Bloqueo de cambios al empezar la ronda.
-- [ ] Pestaña "Mis cartones" en el panel del admin reutilizando los mismos componentes de cartones que los jugadores (solo visible con `hostPlays` activo).
+- [x] `shared/cards.js`: generación aleatoria, completar mixto, validar manual, detección de duplicados. Tests exhaustivos (rangos, sin repetidos, centro libre).
+- [x] Mensajes `cards.*` y límite por jugador.
+- [x] UI: elegir cuántos aleatorios; modo mixto; constructor manual con selector por columna; borrar y regenerar un cartón.
+- [x] Vista de "mis cartones" (carrusel horizontal en móvil).
+- [x] Bloqueo de cambios al empezar la ronda. *(Hecho en servidor y UI, con tests; se comprueba a mano en la Fase 4, cuando exista `round.start`.)*
+- [x] Pestaña "Mis cartones" en el panel del admin reutilizando los mismos componentes de cartones que los jugadores (solo visible con `hostPlays` activo).
 
 **Aceptación:** se pueden crear cartones de las tres formas; los inválidos se rechazan con mensaje claro; el límite se respeta.
 

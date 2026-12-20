@@ -82,11 +82,13 @@ describe('publicPlayerList', () => {
   it('no expone tokens, marca conectados y ordena por nombre', () => {
     const z = joinPlayer(players, { name: 'Zoe' }, ctx()).player;
     joinPlayer(players, { name: 'álvaro' }, ctx());
-    const list = publicPlayerList(players, new Set([z.id]));
+    const list = publicPlayerList(players, new Set([z.id]), new Map([[z.id, 3]]));
+    expect(list.find((p) => p.name === 'Zoe').cardCount).toBe(3);
+    expect(list.find((p) => p.name === 'álvaro').cardCount).toBe(0);
     expect(list.map((p) => p.name)).toEqual(['álvaro', 'Zoe']);
     expect(list.find((p) => p.name === 'Zoe').connected).toBe(true);
     expect(JSON.stringify(list)).not.toContain('tok');
-    expect(Object.keys(list[0]).sort()).toEqual(['connected', 'id', 'isHost', 'name']);
+    expect(Object.keys(list[0]).sort()).toEqual(['cardCount', 'connected', 'id', 'isHost', 'name']);
   });
 });
 

@@ -125,4 +125,33 @@ describe('parseClientMessage', () => {
     expect(ok({ t: 'host.play', enabled: false }).ok).toBe(true);
     expect(ok({ t: 'host.play', enabled: 'sí', name: 'x' }).ok).toBe(false);
   });
+
+  it('valida la forma de los mensajes de cartones', () => {
+    const G = [[1, 16, 31, 46, 61], [2, 17, 32, 47, 62], [3, 18, 0, 48, 63], [4, 19, 34, 49, 64], [5, 20, 35, 50, 65]];
+    const P = G.map((r) => r.map((v, i) => (i % 2 ? null : v)));
+    expect(ok({ t: 'cards.random', count: 1 }).ok).toBe(true);
+    expect(ok({ t: 'cards.random', count: 10 }).ok).toBe(true);
+    for (const count of [0, 11, 1.5, '2', undefined]) expect(ok({ t: 'cards.random', count }).ok).toBe(false);
+
+    expect(ok({ t: 'cards.manual', grid: G }).ok).toBe(true);
+    expect(ok({ t: 'cards.manual', grid: P }).ok).toBe(false); // manual no admite vacíos
+    expect(ok({ t: 'cards.manual', grid: G.slice(0, 4) }).ok).toBe(false);
+    expect(ok({ t: 'cards.manual', grid: G.map((r) => r.map((v) => v + 100)) }).ok).toBe(false);
+    expect(ok({ t: 'cards.manual', grid: G.map((r) => r.map(String)) }).ok).toBe(false);
+
+    expect(ok({ t: 'cards.mixed', fixed: P }).ok).toBe(true);
+    expect(ok({ t: 'cards.mixed', fixed: [[null]] }).ok).toBe(false);
+
+    expect(ok({ t: 'cards.remove', cardId: '0a1b2c3d' }).ok).toBe(true);
+    expect(ok({ t: 'cards.regenerate', cardId: '0a1b2c3d' }).ok).toBe(true);
+    expect(ok({ t: 'cards.remove', cardId: '../x' }).ok).toBe(false);
+  });
+
+  it('valida settings.update', () => {
+    expect(ok({ t: 'settings.update', maxCardsPerPlayer: 6 }).ok).toBe(true);
+    expect(ok({ t: 'settings.update' }).ok).toBe(false); // vacío
+    expect(ok({ t: 'settings.update', maxCardsPerPlayer: 0 }).ok).toBe(false);
+    expect(ok({ t: 'settings.update', maxCardsPerPlayer: 11 }).ok).toBe(false);
+    expect(ok({ t: 'settings.update', hostPlays: true }).ok).toBe(false); // solo vía host.play
+  });
 });

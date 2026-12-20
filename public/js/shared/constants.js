@@ -22,3 +22,9 @@ export function letterFor(ball) {
   }
   return LETTERS[Math.floor((ball - 1) / 15)];
 }
+
+/** Fila y columna de la casilla libre. */
+export const CENTER = 2;
+/** Cartones por jugador: valor por defecto y tope del ajuste del anfitrión. */
+export const DEFAULT_MAX_CARDS = 4;
+export const MAX_CARDS_LIMIT = 10;

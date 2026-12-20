@@ -5,10 +5,10 @@
 
 ## Estado actual (actualizar siempre)
 
-- **Fase en curso:** Fase 2 terminada, pendiente de aprobación del usuario
-- **Último paso completado:** Administrador (Fase 2)
-- **Siguiente paso:** Fase 3 — Cartones (tras la aprobación)
-- **¿Funciona `npm run dev`?** Sí (necesita `.dev.vars` con `ADMIN_USER`, `ADMIN_PASS` y `SESSION_SECRET` de 32+ caracteres)
+- **Fase en curso:** Fase 3 terminada, pendiente de aprobación del usuario
+- **Último paso completado:** Cartones (Fase 3)
+- **Siguiente paso:** Fase 4 — Bombo y sorteo (tras la aprobación)
+- **¿Funciona `npm run dev`?** Sí
 - **Problemas conocidos:** ninguno
 
 ## Plantilla de entrada
@@ -279,3 +279,65 @@
 
 **Siguiente paso recomendado:**
 - Tras la aprobación del usuario, empezar la **Fase 3**: cartones (`shared/cards.js` con tests, mensajes `cards.*`, constructor de cartones y pestaña "Mis cartones" del anfitrión).
+
+---
+
+## [2026-12-20] Fase 3 — Cartones
+**Agente/herramienta:** Claude Code (VS Code)
+
+**Qué se hizo:**
+- `public/js/shared/cards.js` (lógica pura):
+  - `checkGrid` valida cartones completos y parciales y devuelve la casilla del fallo;
+  - `completeCard` y `randomCard` reciben el generador aleatorio por parámetro (en el servidor, el criptográfico);
+  - `cardKey` sirve para detectar cartones idénticos.
+- `src/card-ops.js`: añadir al azar, mixto y manual; quitar; regenerar; borrar todos los de un jugador. Controla el límite por jugador, el bloqueo fuera del `lobby` y los cartones idénticos en la sala.
+- Mensajes `cards.random`, `cards.mixed`, `cards.manual`, `cards.remove`, `cards.regenerate` (acceso `playerOrHost`) y `settings.update` (admin, `maxCardsPerPlayer`). Respuesta `cards` solo al dueño. `players` incluye ahora `cardCount`.
+- Interfaz compartida (`ui/card-view.js` y `ui/cards-panel.js`): carrusel horizontal con "Cambiar" y "Quitar", "Cartones al azar" con selector de cantidad, y editor de cartón.
+  - En el editor se toca una casilla y se elige el número de un teclado limitado a su columna, con los ya usados en esa columna deshabilitados. Avanza solo a la siguiente casilla vacía.
+  - Si quedan huecos, el botón dice "Completar el resto al azar" (mixto). Si está lleno, "Guardar cartón" (manual).
+  - Los errores del servidor resaltan la casilla.
+- Panel del anfitrión: pestañas "Control" / "Mis cartones" (solo con "Jugar yo también"; en pantallas de 60 rem o más se ven en dos columnas) y ajuste "Cartones por jugador".
+- Icono de pestaña (`favicon.svg`).
+
+**Archivos creados/modificados:**
+- Nuevos: `public/js/shared/cards.js`, `src/card-ops.js`, `public/js/ui/card-view.js`, `public/js/ui/cards-panel.js`, `public/favicon.svg`, `test/cards.test.js`, `test/card-ops.test.js`.
+- Modificados:
+  - servidor: `src/room.js`, `src/players.js`, `src/permissions.js`, `src/random.js` (`newCardId`);
+  - compartido: `public/js/shared/constants.js`, `protocol.js`, `validate.js`;
+  - páginas: `public/index.html`, `public/admin.html`, `public/404.html`;
+  - scripts de pantalla: `public/js/player/main.js`, `public/js/admin/main.js`, `public/js/ui/player-list.js`;
+  - textos y estilos: `public/js/i18n/es.js`, `public/css/base.css`;
+  - tests: `test/validate.test.js`, `test/players.test.js`, `test/permissions.test.js`;
+  - documentación: `AGENT.md` (§4, §10), `PLAN.md`.
+
+**Decisiones tomadas (y por qué):**
+- **Un solo editor para mixto y manual:** rellenas las casillas que quieras; si dejas huecos se completan al azar, si las llenas todas es manual. Es más simple de entender en el móvil que elegir un "modo" antes. En el protocolo siguen siendo dos mensajes distintos, como en el plan.
+- **`cards.regenerate`** (no estaba en el boceto): "regenerar un cartón" del plan, conservando su lugar en el carrusel.
+- **Cartón "idéntico"** = mismos números en las mismas casillas, porque las figuras dependen de la posición. Se comprueba en toda la sala, no solo entre los de un jugador.
+- **Bajar el límite** no borra cartones que ya existen; solo impide añadir más. Así no se pierde un cartón armado a mano.
+- **`cardCount` público:** el anfitrión ve quién está listo para jugar. Nunca se envían los números de otros.
+- **Salir, ser expulsado o dejar de jugar el anfitrión** borra sus cartones, que quedan libres para otros. Qué hacer a mitad de ronda sigue pendiente para la Fase 6 (`TODO` en `onHostPlay`).
+- **Bloqueo:** todas las operaciones `cards.*` fallan con `cards_locked` fuera de `lobby`, y la interfaz oculta los botones. Como aún no existe `round.start`, solo se comprueba con tests; a mano, en la Fase 4.
+- **Generador inyectado** en `shared/cards.js`: el navegador nunca genera cartones (servidor autoritativo) y los tests pueden usar uno determinista.
+
+**Cómo probarlo en local:**
+1. `npm test` → 88 tests en verde. Reiniciar `npm run dev` no hace falta (Wrangler recarga), pero conviene recargar las páginas.
+2. Panel (http://localhost:8787/admin) → crear sala y abrir el enlace en el móvil o en una ventana privada.
+3. Jugador: "Cartones al azar" 2 → "Dame cartones". Aparecen 2 cartones en carrusel horizontal; "2 de 4" arriba, y "🎴 2" junto a su nombre en el panel.
+4. "Armar mi cartón": tocar casillas y elegir números (los ya usados en la columna salen tachados). Con huecos → "Completar el resto al azar". Para el manual, rellenar las 24 → "Guardar cartón".
+5. "Cambiar" en un cartón: números nuevos en el mismo lugar. "Quitar": desaparece.
+6. Intentar pasar del límite: el selector solo ofrece lo que cabe; al llegar a 4 sale "Ya tienes los 4 cartones permitidos".
+7. En el panel, "Cartones por jugador" → 2: al jugador le cambia el contador al momento y conserva los que tenía.
+8. Activar "Jugar yo también" → pestaña "Mis cartones" (en el móvil) o columna derecha (en pantalla ancha): mismas funciones que el jugador.
+9. Cartón idéntico: armar a mano el mismo cartón en dos jugadores → el segundo recibe "Alguien de la sala ya tiene un cartón idéntico".
+
+**Resultado de tests:** pasan (8 archivos, 88 tests; entre ellos 1000 cartones aleatorios validados y la cobertura de los 75 números). Además:
+- 26 comprobaciones de extremo a extremo contra `wrangler dev`: privacidad de cartones, límite, duplicados, errores con casilla, mixto, regenerar, anfitrión, reconexión, expulsión;
+- prueba de interfaz en Chrome sin pantalla (por el protocolo de DevTools, sin dependencias nuevas) en tamaño móvil y escritorio: unirse, pedir cartones, editor mixto, pestañas del anfitrión. Sin errores de consola.
+
+**Pendiente / problemas conocidos:**
+- El bloqueo de cartones durante la ronda solo se puede comprobar a mano a partir de la Fase 4.
+- Los scripts de prueba de extremo a extremo y de interfaz son temporales (no versionados). Si se quieren conservar, podrían ir a `scripts/` en la Fase 8 junto con `simulate.js`.
+
+**Siguiente paso recomendado:**
+- Tras la aprobación del usuario, empezar la **Fase 4**: `round.start`, `ball.draw`, `ball.undo`, bombo animado, marcado y voz opcional.

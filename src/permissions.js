@@ -15,8 +15,14 @@ import { C2S, ERR } from './protocol.js';
 export const ACCESS = Object.freeze({
   [C2S.HELLO]: 'any',
   [C2S.LEAVE]: 'player', // el anfitrión deja de jugar con host.play, no con leave
+  [C2S.CARDS_RANDOM]: 'playerOrHost',
+  [C2S.CARDS_MIXED]: 'playerOrHost',
+  [C2S.CARDS_MANUAL]: 'playerOrHost',
+  [C2S.CARDS_REMOVE]: 'playerOrHost',
+  [C2S.CARDS_REGENERATE]: 'playerOrHost',
   [C2S.PLAYER_KICK]: 'admin',
   [C2S.HOST_PLAY]: 'admin',
+  [C2S.SETTINGS_UPDATE]: 'admin',
 });
 
 /**
