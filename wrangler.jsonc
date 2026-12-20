@@ -1,0 +1,27 @@
+// Configuración de Wrangler — Bingo Familia Llatas Plus
+// Formato verificado contra el esquema de wrangler 4.176 (node_modules/wrangler/config-schema.json).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "bingo-familia-llatas-plus",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-16",
+
+  // Archivos estáticos (frontend sin build). /api/* y /ws pasan primero por el Worker.
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*", "/ws"]
+  },
+
+  // Un Durable Object por sala.
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "BingoRoom" }]
+  },
+
+  // Las clases nuevas de DO con almacenamiento SQLite se declaran con new_sqlite_classes.
+  // No modificar migraciones ya desplegadas: añadir siempre una nueva con otro tag.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BingoRoom"] }],
+
+  "observability": { "enabled": true }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "bingo-familia-llatas-plus",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Bingo Familia Llatas Plus — bingo navideño venezolano online para jugar en familia por videollamada",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "deploy": "wrangler deploy"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "vitest": "^5.1.2",
+    "wrangler": "^4.176.0"
+  }
+}

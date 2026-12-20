@@ -1,0 +1,6 @@
+# Copia este archivo a .dev.vars (ignorado por git) y cambia los valores.
+# En producción se configuran con: npx wrangler secret put NOMBRE
+ADMIN_USER=anfitrion
+ADMIN_PASS=cambia-esta-clave
+# Cadena larga y aleatoria, p. ej.: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+SESSION_SECRET=cambia-esto-por-una-cadena-larga-y-aleatoria
