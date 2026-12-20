@@ -1,0 +1,111 @@
+import { describe, it, expect } from 'vitest';
+import {
+  validateName, nameKey, normalizeRoomCode, isValidRoomCode, parseClientMessage, NAME_MAX, ROOM_CODE_ALPHABET,
+} from '../public/js/shared/validate.js';
+import { ERR, MAX_MESSAGE_CHARS } from '../public/js/shared/protocol.js';
+
+describe('validateName', () => {
+  it('acepta nombres normales y los normaliza', () => {
+    expect(validateName('María')).toEqual({ ok: true, name: 'María' });
+    expect(validateName('  Tío   Pepe  ')).toEqual({ ok: true, name: 'Tío Pepe' });
+    expect(validateName('Abuela 🎄')).toEqual({ ok: true, name: 'Abuela 🎄' });
+    expect(validateName('Familia 👨‍👩‍👧').ok).toBe(true); // emoji con ZWJ
+  });
+
+  it('convierte saltos y separadores de línea en espacios', () => {
+    expect(validateName('Ana\nMaría')).toEqual({ ok: true, name: 'Ana María' });
+    expect(validateName('a\u2028b')).toEqual({ ok: true, name: 'a b' });
+  });
+
+  it('unifica formas Unicode equivalentes (NFC)', () => {
+    const decomposed = 'Mari\u0301a'; // i + acento combinante
+    const r = validateName(decomposed);
+    expect(r.ok && r.name).toBe('María');
+  });
+
+  it('rechaza vacíos o que no son texto', () => {
+    for (const bad of ['', '   ', '\n\t', undefined, null, 42, {}]) {
+      expect(validateName(bad)).toEqual({ ok: false, code: ERR.NAME_EMPTY });
+    }
+  });
+
+  it('respeta el máximo de 24 caracteres (contando emojis como uno)', () => {
+    expect(validateName('a'.repeat(NAME_MAX)).ok).toBe(true);
+    expect(validateName('a'.repeat(NAME_MAX + 1))).toEqual({ ok: false, code: ERR.NAME_TOO_LONG });
+    expect(validateName('🎄'.repeat(NAME_MAX)).ok).toBe(true);
+    expect(validateName('x'.repeat(10_000))).toEqual({ ok: false, code: ERR.NAME_TOO_LONG });
+  });
+
+  it('rechaza HTML y caracteres de control o de dirección', () => {
+    for (const bad of ['<b>Ana</b>', 'Ana<', 'a>b', 'Ana\u0000', 'Ana\u202Eloco', 'Ana\u200B', 'Ana\uE000']) {
+      expect(validateName(bad)).toEqual({ ok: false, code: ERR.NAME_INVALID });
+    }
+  });
+});
+
+describe('nameKey', () => {
+  it('compara sin distinguir mayúsculas', () => {
+    expect(nameKey('MARÍA')).toBe(nameKey('maría'));
+    expect(nameKey('María')).not.toBe(nameKey('Maria'));
+  });
+});
+
+describe('códigos de sala', () => {
+  it('normaliza a mayúsculas y quita espacios', () => {
+    expect(normalizeRoomCode(' bk tr ')).toBe('BKTR');
+    expect(normalizeRoomCode(null)).toBe('');
+  });
+
+  it('solo acepta 4 consonantes del alfabeto', () => {
+    expect(isValidRoomCode('BKTR')).toBe(true);
+    for (const bad of ['BKT', 'BKTRS', 'bktr', 'BKTA', 'BKTO', 'BKTI', 'BKTL', 'BKT1', '', null]) {
+      expect(isValidRoomCode(bad)).toBe(false);
+    }
+  });
+
+  it('el alfabeto no tiene vocales ni letras ambiguas', () => {
+    expect(ROOM_CODE_ALPHABET).not.toMatch(/[AEIOUILQ0-9]/);
+    expect(new Set(ROOM_CODE_ALPHABET).size).toBe(ROOM_CODE_ALPHABET.length);
+  });
+});
+
+describe('parseClientMessage', () => {
+  const token = 'a'.repeat(32);
+  const ok = (o) => parseClientMessage(JSON.stringify(o));
+
+  it('acepta hello válidos', () => {
+    expect(ok({ t: 'hello', role: 'player', name: 'Ana' }).ok).toBe(true);
+    expect(ok({ t: 'hello', role: 'player', playerToken: token }).ok).toBe(true);
+    expect(ok({ t: 'hello', role: 'player', name: 'Ana', playerToken: token }).ok).toBe(true);
+    expect(ok({ t: 'leave' }).ok).toBe(true);
+  });
+
+  it('rechaza mensajes mal formados', () => {
+    expect(parseClientMessage('no json')).toEqual({ ok: false, code: ERR.BAD_MESSAGE });
+    expect(parseClientMessage(new ArrayBuffer(4))).toEqual({ ok: false, code: ERR.BAD_MESSAGE });
+    for (const bad of [null, [], 'x', 1, {}, { t: 1 }]) {
+      expect(ok(bad)).toEqual({ ok: false, code: ERR.BAD_MESSAGE });
+    }
+  });
+
+  it('rechaza tipos desconocidos, incluidos nombres heredados de Object', () => {
+    expect(ok({ t: 'ball.draw' })).toEqual({ ok: false, code: ERR.UNKNOWN_TYPE });
+    expect(ok({ t: 'toString' })).toEqual({ ok: false, code: ERR.UNKNOWN_TYPE });
+    expect(ok({ t: '__proto__' })).toEqual({ ok: false, code: ERR.UNKNOWN_TYPE });
+  });
+
+  it('rechaza campos de más, roles no permitidos y tokens raros', () => {
+    const bad = { ok: false, code: ERR.BAD_MESSAGE };
+    expect(ok({ t: 'hello', role: 'admin', name: 'Ana' })).toEqual(bad);
+    expect(ok({ t: 'hello', role: 'player' })).toEqual(bad); // ni nombre ni token
+    expect(ok({ t: 'hello', role: 'player', name: 'Ana', extra: 1 })).toEqual(bad);
+    expect(ok({ t: 'hello', role: 'player', playerToken: 'ABC' })).toEqual(bad);
+    expect(ok({ t: 'hello', role: 'player', name: 5 })).toEqual(bad);
+    expect(ok({ t: 'leave', x: 1 })).toEqual(bad);
+  });
+
+  it('rechaza mensajes demasiado grandes', () => {
+    const big = JSON.stringify({ t: 'hello', role: 'player', name: 'a'.repeat(MAX_MESSAGE_CHARS) });
+    expect(parseClientMessage(big)).toEqual({ ok: false, code: ERR.MESSAGE_TOO_LARGE });
+  });
+});

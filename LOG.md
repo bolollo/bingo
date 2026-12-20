@@ -5,10 +5,10 @@
 
 ## Estado actual (actualizar siempre)
 
-- **Fase en curso:** Fase 0 terminada, pendiente de aprobación del usuario
-- **Último paso completado:** Andamiaje (Fase 0)
-- **Siguiente paso:** Fase 1 — Salas y jugadores en tiempo real (tras la aprobación)
-- **¿Funciona `npm run dev`?** Sí (http://localhost:8787 y /api/health)
+- **Fase en curso:** Fase 1 terminada, pendiente de aprobación del usuario
+- **Último paso completado:** Salas y jugadores en tiempo real (Fase 1)
+- **Siguiente paso:** Fase 2 — Administrador (tras la aprobación)
+- **¿Funciona `npm run dev`?** Sí (necesita `.dev.vars` con `DEV_ROOMS=1` para crear salas de prueba)
 - **Problemas conocidos:** ninguno
 
 ## Plantilla de entrada
@@ -140,3 +140,65 @@
 
 **Siguiente paso recomendado:**
 - Tras la aprobación del usuario, empezar la **Fase 1**: `BingoRoom` con WebSocket Hibernation API, `/ws?sala=` y protocolo `hello`/`state`/`players`/`error`.
+
+---
+
+## [2026-12-20] Fase 1 — Salas y jugadores en tiempo real
+**Agente/herramienta:** Claude Code (VS Code)
+
+**Qué se hizo:**
+- Se fusionaron los cambios del usuario en `AGENT.md`, `PLAN.md` y `LOG.md` (el anfitrión puede jugar). Se habían editado sobre una copia anterior a la Fase 0, así que se recuperaron la entrada de la Fase 0, sus casillas y AGENT §9. Commit `docs: el anfitrión puede jugar`.
+- `BingoRoom` con WebSocket Hibernation API (`acceptWebSocket`, `serializeAttachment`, `getWebSockets`), estado cargado con `blockConcurrencyWhile` y guardado tras cada cambio. Ping/pong automático con `setWebSocketAutoResponse`.
+- `/ws?sala=` en el Worker (valida el código y el `Origin`) y protocolo `hello`/`leave` → `welcome`/`state`/`players`/`error`, documentado en `AGENT.md` §10.
+- Pantalla de entrada (código + nombre, con validación en el cliente y en el servidor), sala de espera con la lista de jugadores conectados y desconectados, y botón "Salir de la sala".
+- Token de jugador en `localStorage` y reconexión automática con backoff. Aviso "Reconectando…". Aviso con botón "Jugar aquí" si se abre en otra pestaña.
+- Creación provisional de salas: `POST /api/dev/room` (solo con `DEV_ROOMS=1`) y página `admin.html` provisional con botón "Crear sala de prueba", enlace copiable y "Abrir como jugador".
+- Tests de nombres, códigos de sala, mensajes, registro de jugadores y aleatoriedad.
+
+**Archivos creados/modificados:**
+- `src/room.js` — Durable Object (orquestación).
+- `src/players.js` — registro de jugadores, funciones puras.
+- `src/random.js` — aleatoriedad segura (`randomInt` sin sesgo, tokens, códigos). Se reutilizará en el sorteo de la Fase 4.
+- `src/worker.js` — `/ws` y `/api/dev/room`.
+- `src/protocol.js` — reexporta `public/js/shared/protocol.js`.
+- `public/js/shared/protocol.js`, `public/js/shared/validate.js` — protocolo y validación compartidos.
+- `public/js/net/socket.js` — WebSocket con reconexión y ping.
+- `public/js/player/main.js`, `public/js/player/session.js`, `public/js/ui/i18n-dom.js`, `public/index.html`.
+- `public/admin.html`, `public/js/admin/main.js` — panel provisional.
+- `public/js/i18n/es.js`, `public/css/base.css`.
+- `.dev.vars.example` — añadido `DEV_ROOMS=1`.
+- `test/validate.test.js`, `test/players.test.js`, `test/random.test.js`.
+- `AGENT.md` (§4 estructura y §10 protocolo), `PLAN.md` (casillas de la Fase 1).
+
+**Decisiones tomadas (y por qué):**
+- **Nombre de alguien desconectado:** quien entra con ese nombre toma su lugar (cambio de móvil, navegador borrado) y se rota el token. Si está conectado → "nombre en uso". Nunca se puede tomar el lugar del anfitrión. Riesgo aceptado: en familia, suplantar a alguien desconectado tiene poco impacto, y el admin podrá expulsar desde la Fase 2.
+- **`leave`** (no estaba en el boceto): sin él, quien sale dejaría su nombre ocupado para siempre.
+- **`welcome`** (no estaba en el boceto): lleva el token secreto solo a su dueño. `state` y `players` nunca llevan tokens.
+- **`hello` no lleva el código de sala:** la sala ya viene en la URL del socket, así no puede haber discrepancias.
+- **Códigos de sala sin vocales** (`BCDFGHJKMNPRSTVWXZ`, 18⁴ ≈ 105 000 combinaciones): además de evitar ambigüedades (O/0, I/1, L), así no se forman palabras feas por azar.
+- **Protocolo en `shared/`:** el cliente necesita los mismos tipos y no puede importar `src/`. `src/protocol.js` lo reexporta, así que lo dicho en AGENT §8 sigue valiendo.
+- **Creación provisional protegida por `DEV_ROOMS=1`** (solo en `.dev.vars`), para que no llegue a producción por descuido aunque se desplegara antes de la Fase 2.
+- **Sala inexistente:** se acepta el socket solo para enviar `room_not_found` y cerrarlo con 4004 (un fallo HTTP del upgrade no le dice al navegador el motivo). No se guarda nada, así que la sala no llega a existir.
+- **Comprobación de `Origin`** en `/ws` para que otra web no pueda abrir sockets usando el navegador del jugador.
+- Nueva carpeta `public/js/net/` para el socket (añadida a la estructura de AGENT §4).
+
+**Cómo probarlo en local:**
+1. `cp .dev.vars.example .dev.vars` (incluye `DEV_ROOMS=1`). Si `npm run dev` ya estaba en marcha, reinícialo para que lea el archivo.
+2. `npm test` → 30 tests en verde.
+3. `npm run dev` y abrir http://localhost:8787/admin.html → "Crear sala de prueba" → copiar el enlace.
+4. Abrir el enlace en dos pestañas (una normal y otra en ventana privada) con nombres distintos: cada una ve a la otra en la lista.
+5. Recargar una pestaña: vuelve sola a la sala con el mismo nombre.
+6. Cerrar una pestaña: en la otra pasa a "desconectado" (gris).
+7. Entrar con un nombre en uso (aunque cambien las mayúsculas) → "Ese nombre ya está en uso".
+8. Poner un código inexistente (p. ej. `BBBB`) → "Esa sala no existe".
+9. Abrir el mismo enlace en otra pestaña del mismo navegador → la primera muestra "Abriste el juego en otra pestaña" con el botón "Jugar aquí".
+
+**Resultado de tests:** pasan (4 archivos, 30 tests). Además, 24 comprobaciones de extremo a extremo contra `wrangler dev`, más la persistencia tras reiniciar el servidor (script temporal, no versionado; el definitivo es `scripts/simulate.js` en la Fase 8).
+
+**Pendiente / problemas conocidos:**
+- `/admin.html` redirige a `/admin` (comportamiento por defecto de los assets). Funciona igual.
+- Sin límite de frecuencia de mensajes ni de sockets sin identificar: queda para la revisión de seguridad de la Fase 8.
+- La alarma de limpieza de salas inactivas sigue prevista para la Fase 8.
+
+**Siguiente paso recomendado:**
+- Tras la aprobación del usuario, empezar la **Fase 2**: login del admin, `POST /api/admin/room`, eliminar `/api/dev/room` y `DEV_ROOMS`, panel real y "Jugar yo también".

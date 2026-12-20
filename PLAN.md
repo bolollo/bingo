@@ -159,14 +159,14 @@ El servidor envía a cada jugador **solo**: su estado, sus cartones y marcas, la
 
 ### Fase 1 — Salas y jugadores en tiempo real
 **Objetivo:** varias pestañas se ven entre sí en una sala.
-- [ ] Clase `BingoRoom` con Hibernation API y persistencia del estado.
-- [ ] Endpoint `/ws?sala=` y protocolo `hello` / `state` / `players` / `error`.
-- [ ] Pantalla de entrada: código de sala + nombre (valida longitud y nombre repetido).
-- [ ] Token de jugador en `localStorage`; reconexión automática con reintentos (backoff).
-- [ ] Lista de jugadores conectados/desconectados.
-- [ ] Creación provisional de sala para pruebas (se protege con login en Fase 2).
-- [ ] Tests de validación de nombres y mensajes.
-- [ ] Documentar el protocolo en `AGENT.md`.
+- [x] Clase `BingoRoom` con Hibernation API y persistencia del estado.
+- [x] Endpoint `/ws?sala=` y protocolo `hello` / `state` / `players` / `error`.
+- [x] Pantalla de entrada: código de sala + nombre (valida longitud y nombre repetido).
+- [x] Token de jugador en `localStorage`; reconexión automática con reintentos (backoff).
+- [x] Lista de jugadores conectados/desconectados.
+- [x] Creación provisional de sala para pruebas (se protege con login en Fase 2).
+- [x] Tests de validación de nombres y mensajes.
+- [x] Documentar el protocolo en `AGENT.md`.
 
 **Aceptación:** dos pestañas con nombres distintos se ven mutuamente; recargar una conserva la identidad; una sala inexistente da error claro.
 

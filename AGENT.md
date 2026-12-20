@@ -51,15 +51,18 @@ bingo/
 ├─ src/                      # código del servidor
 │  ├─ worker.js              # entrada: /api/*, /ws, assets
 │  ├─ auth.js                # login admin y tokens firmados (HMAC)
-│  ├─ room.js                # clase Durable Object BingoRoom (estado + reglas)
-│  └─ protocol.js            # constantes de tipos de mensaje
+│  ├─ room.js                # clase Durable Object BingoRoom (orquesta: estado, permisos, difusión)
+│  ├─ players.js             # registro de jugadores (funciones puras, con tests)
+│  ├─ random.js              # aleatoriedad segura (crypto.getRandomValues, sin sesgo)
+│  └─ protocol.js            # reexporta public/js/shared/protocol.js
 ├─ public/                   # todo lo que se sirve al navegador
 │  ├─ index.html             # jugadores
 │  ├─ admin.html             # anfitrión
 │  ├─ css/
 │  ├─ js/
 │  │  ├─ shared/             # LÓGICA PURA usada por servidor y cliente (sin DOM, sin APIs de Workers)
-│  │  │  ├─ constants.js  cards.js  patterns.js  validate.js  prizes.js
+│  │  │  ├─ constants.js  protocol.js  cards.js  patterns.js  validate.js  prizes.js
+│  │  ├─ net/socket.js       # WebSocket con reconexión y ping
 │  │  ├─ player/  admin/     # pantallas
 │  │  ├─ ui/                 # drum.js, sound.js, voice.js, confetti.js...
 │  │  └─ i18n/es.js          # TODOS los textos visibles
@@ -134,7 +137,41 @@ Probar con gente de fuera antes de desplegar (opcional): un túnel gratuito tipo
 
 ## 10. Protocolo WebSocket
 
-> **Pendiente de definir en la Fase 1.** Cuando exista, documenta aquí cada mensaje (dirección, campos, quién puede enviarlo). Boceto inicial en `PLAN.md`, sección "Arquitectura".
+Definido en la Fase 1. Constantes en `public/js/shared/protocol.js` (reexportadas por `src/protocol.js`); validación de cada mensaje entrante en `public/js/shared/validate.js` (`parseClientMessage`).
+
+**Conexión:** `GET /ws?sala=CODIGO` (código de 4 consonantes, alfabeto `BCDFGHJKMNPRSTVWXZ`). El Worker rechaza con HTTP 400 un código mal formado y con 403 un `Origin` de otro sitio (sin `Origin`, como en los bots de prueba, se permite). Si la sala no existe, el socket se abre solo para enviar `error room_not_found` y se cierra con 4004.
+
+**Mantenimiento:** el cliente envía el texto plano `ping` cada 20 s y el runtime responde `pong` sin despertar al Durable Object. Si el cliente no recibe nada en 50 s, reconecta.
+
+**Formato:** JSON `{ t: "tipo", ...datos }`, máximo 2048 caracteres. Campos desconocidos → `bad_message`. Tipos desconocidos → `unknown_type`.
+
+### Cliente → servidor
+
+| `t` | Campos | Quién | Notas |
+|---|---|---|---|
+| `hello` | `role: "player"`, `name?`, `playerToken?` (32 hex) | cualquier socket aún sin identificar | Al menos uno de `name` o `playerToken`. Con token conocido se reanuda la sesión (el nombre se ignora). Con token desconocido y nombre, entra como nuevo. Un segundo `hello` en el mismo socket → `already_joined`. |
+| `leave` | — | jugador identificado | Borra al jugador de la sala (su nombre queda libre) y cierra el socket con 4000. |
+
+### Servidor → cliente
+
+| `t` | Campos | A quién |
+|---|---|---|
+| `welcome` | `you: {id, name, isHost}`, `playerToken` | Solo al socket que acaba de entrar. El token es secreto y solo lo recibe su dueño. |
+| `state` | `room: {code, status}`, `players: [...]` | Al entrar o reconectar (instantánea). |
+| `players` | `players: [{id, name, isHost, connected}]` | A todos los jugadores identificados cuando alguien entra, sale, se desconecta o reconecta. Ordenada por nombre. |
+| `error` | `code`, `fatal?` | Al socket que causó el error. Los textos para cada `code` están en `i18n/es.js` → `errors`. |
+
+**Códigos de error:** `bad_message`, `message_too_large`, `unknown_type`, `room_not_found`, `room_full`, `name_empty`, `name_too_long`, `name_invalid`, `name_taken`, `unknown_player`, `not_joined`, `already_joined`, `session_replaced`.
+
+**Códigos de cierre propios** (el cliente no reintenta con ellos): `4000` salió de la sala · `4001` sesión sustituida por otra pestaña o dispositivo · `4004` sala inexistente.
+
+**Reglas de identidad:**
+- Nombre: 1-24 caracteres tras normalizar (NFC, espacios colapsados), sin `<` `>` ni caracteres de control o de dirección. Único en la sala sin distinguir mayúsculas.
+- Si el nombre pertenece a alguien **conectado** → `name_taken`. Si pertenece a alguien **desconectado**, quien entra toma su lugar (caso "cambié de móvil") y se genera un token nuevo, de modo que el dispositivo anterior pierde la sesión. Nunca se puede tomar el lugar del anfitrión.
+- El mismo token en una segunda pestaña sustituye a la primera (`session_replaced`, cierre 4001).
+- El cliente guarda `{token, name}` en `localStorage` (`bingoLlatas.session.<CODIGO>`) y reconecta solo con backoff (1, 2, 4, 8 y 15 s, con variación aleatoria).
+
+**Creación de salas (provisional, Fase 1):** `POST /api/dev/room` → `{ok, code}`. Solo funciona con `DEV_ROOMS=1` en `.dev.vars`. En la Fase 2 se sustituye por `POST /api/admin/room` con token de admin.
 
 ## 11. Cómo retomar la sesión (para ti, agente nuevo)
 

@@ -1,0 +1,97 @@
+// @ts-check
+// Validación pura de datos de entrada (nombres, códigos de sala, mensajes).
+// La usa el servidor (autoridad) y el cliente (para avisar antes de enviar).
+import { C2S, ERR, MAX_MESSAGE_CHARS } from './protocol.js';
+
+export const NAME_MAX = 24;
+
+/** Letras de los códigos de sala: solo consonantes sin ambigüedad (sin vocales → no forman palabras). */
+export const ROOM_CODE_ALPHABET = 'BCDFGHJKMNPRSTVWXZ';
+export const ROOM_CODE_LENGTH = 4;
+const ROOM_CODE_RE = new RegExp(`^[${ROOM_CODE_ALPHABET}]{${ROOM_CODE_LENGTH}}$`);
+
+/** Token de jugador: 128 bits en hexadecimal. */
+export const PLAYER_TOKEN_RE = /^[0-9a-f]{32}$/;
+
+// Caracteres prohibidos en nombres: controles, formato (salvo ZWJ, usado en emojis),
+// privados, sin asignar, sustitutos sueltos, separadores de línea y < >.
+const NAME_FORBIDDEN_RE = /[\p{Cc}\p{Co}\p{Cn}\p{Cs}\p{Zl}\p{Zp}<>]|(?!\u200D)\p{Cf}/u;
+
+/**
+ * Normaliza y valida un nombre de jugador.
+ * @param {unknown} raw
+ * @returns {{ ok: true, name: string } | { ok: false, code: string }}
+ */
+export function validateName(raw) {
+  if (typeof raw !== 'string') return { ok: false, code: ERR.NAME_EMPTY };
+  if (raw.length > NAME_MAX * 8) return { ok: false, code: ERR.NAME_TOO_LONG };
+  const name = raw.normalize('NFC').replace(/\s+/gu, ' ').trim();
+  if (name.length === 0) return { ok: false, code: ERR.NAME_EMPTY };
+  if (NAME_FORBIDDEN_RE.test(name)) return { ok: false, code: ERR.NAME_INVALID };
+  if (Array.from(name).length > NAME_MAX) return { ok: false, code: ERR.NAME_TOO_LONG };
+  return { ok: true, name };
+}
+
+/**
+ * Clave para comparar nombres sin distinguir mayúsculas.
+ * @param {string} name nombre ya validado
+ */
+export function nameKey(name) {
+  return name.normalize('NFC').toLocaleLowerCase('es');
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {string} código en mayúsculas sin espacios (puede ser inválido)
+ */
+export function normalizeRoomCode(raw) {
+  return typeof raw === 'string' ? raw.replace(/\s+/g, '').toUpperCase().slice(0, 16) : '';
+}
+
+/** @param {unknown} code */
+export function isValidRoomCode(code) {
+  return typeof code === 'string' && ROOM_CODE_RE.test(code);
+}
+
+/** @param {unknown} v */
+const isPlainObject = (v) =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
+
+/**
+ * Comprueba que el objeto solo tenga campos permitidos.
+ * @param {Record<string, unknown>} obj
+ * @param {string[]} allowed
+ */
+const onlyFields = (obj, allowed) => Object.keys(obj).every((k) => allowed.includes(k));
+
+/** @type {Record<string, (m: Record<string, unknown>) => boolean>} */
+const VALIDATORS = {
+  [C2S.HELLO]: (m) =>
+    onlyFields(m, ['t', 'role', 'name', 'playerToken']) &&
+    m.role === 'player' &&
+    (m.name === undefined || (typeof m.name === 'string' && m.name.length <= NAME_MAX * 8)) &&
+    (m.playerToken === undefined || (typeof m.playerToken === 'string' && PLAYER_TOKEN_RE.test(m.playerToken))) &&
+    (m.name !== undefined || m.playerToken !== undefined),
+  [C2S.LEAVE]: (m) => onlyFields(m, ['t']),
+};
+
+/**
+ * Analiza y valida un mensaje entrante del cliente.
+ * @param {unknown} raw texto recibido por el WebSocket
+ * @returns {{ ok: true, msg: Record<string, unknown> & { t: string } } | { ok: false, code: string }}
+ */
+export function parseClientMessage(raw) {
+  if (typeof raw !== 'string') return { ok: false, code: ERR.BAD_MESSAGE };
+  if (raw.length > MAX_MESSAGE_CHARS) return { ok: false, code: ERR.MESSAGE_TOO_LARGE };
+  let msg;
+  try {
+    msg = JSON.parse(raw);
+  } catch {
+    return { ok: false, code: ERR.BAD_MESSAGE };
+  }
+  if (!isPlainObject(msg) || typeof msg.t !== 'string') return { ok: false, code: ERR.BAD_MESSAGE };
+  const check = Object.hasOwn(VALIDATORS, msg.t) ? VALIDATORS[msg.t] : undefined;
+  if (!check) return { ok: false, code: ERR.UNKNOWN_TYPE };
+  if (!check(msg)) return { ok: false, code: ERR.BAD_MESSAGE };
+  return { ok: true, msg };
+}

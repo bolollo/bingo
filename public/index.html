@@ -10,21 +10,52 @@
   <script type="module" src="/js/player/main.js"></script>
 </head>
 <body>
+  <p class="banner" id="conn-banner" role="status" aria-live="polite" hidden>
+    <span id="conn-text"></span>
+    <button type="button" class="btn btn--small" id="conn-action" hidden></button>
+  </p>
+
   <main class="app">
     <header class="hero">
       <h1 class="hero__title">Bingo Familia Llatas Plus</h1>
-      <p class="hero__subtitle" id="subtitle"></p>
+      <p class="hero__subtitle" data-i18n="tagline"></p>
     </header>
 
-    <section class="card">
-      <p class="status" id="health" data-state="checking" role="status" aria-live="polite">
-        <span class="status__dot" aria-hidden="true"></span>
-        <span id="health-text"></span>
-      </p>
-      <p id="coming-soon"></p>
+    <!-- Pantalla de entrada -->
+    <section class="card" id="join-screen" hidden>
+      <h2 data-i18n="join.title"></h2>
+      <form class="form" id="join-form" novalidate>
+        <label class="field">
+          <span class="field__label" data-i18n="join.roomLabel"></span>
+          <input class="input input--code" id="join-room" name="sala" inputmode="text" autocomplete="off"
+                 autocapitalize="characters" spellcheck="false" maxlength="8" required>
+          <span class="field__hint" data-i18n="join.roomHint"></span>
+        </label>
+        <label class="field">
+          <span class="field__label" data-i18n="join.nameLabel"></span>
+          <input class="input" id="join-name" name="nombre" autocomplete="nickname" maxlength="48" required>
+          <span class="field__hint" data-i18n="join.nameHint"></span>
+        </label>
+        <p class="form__error" id="join-error" role="alert"></p>
+        <button class="btn btn--primary" type="submit" id="join-submit" data-i18n="join.submit"></button>
+      </form>
     </section>
 
-    <footer class="footer" id="footer"></footer>
+    <!-- Sala de espera -->
+    <section class="card" id="lobby-screen" hidden>
+      <p class="room-code" id="lobby-room"></p>
+      <h2 id="lobby-hello"></h2>
+      <p data-i18n="lobby.waiting"></p>
+
+      <div class="players">
+        <h3 class="players__title"><span data-i18n="lobby.playersTitle"></span> <small id="players-count"></small></h3>
+        <ul class="players__list" id="players-list"></ul>
+      </div>
+
+      <button class="btn btn--ghost" type="button" id="leave-btn" data-i18n="lobby.leave"></button>
+    </section>
+
+    <footer class="footer" data-i18n="footer"></footer>
   </main>
 </body>
 </html>

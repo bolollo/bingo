@@ -1,4 +1,3 @@
 // @ts-check
-// Tipos de mensaje WebSocket ({ t: "tipo", ...datos }). Se definen en la Fase 1
-// y se documentan en AGENT.md §10.
-export const MSG = Object.freeze({});
+// Los tipos de mensaje se definen en shared/ para que el cliente use los mismos.
+export * from '../public/js/shared/protocol.js';
