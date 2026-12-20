@@ -389,3 +389,86 @@ button.bingo-card__cell { cursor: pointer; }
 .prize-own { display: flex; align-items: flex-end; gap: var(--space-2); flex-wrap: wrap; }
 .prize-own .field { flex: 1; min-width: 12rem; }
 .round-info__fast { margin: var(--space-1) 0 0; font-weight: 700; color: var(--color-red); }
+
+/* ───────────── Bingo, avisos y Salón de la Fama (Fase 6) ───────────── */
+.bingo-zone { display: flex; flex-direction: column; gap: var(--space-2); }
+.btn--bingo {
+  min-height: 72px;
+  background: var(--color-gold); border-color: var(--color-red-dark); color: var(--color-red-dark);
+  font-family: var(--font-display); font-size: 1.75rem; font-weight: 700; letter-spacing: 0.04em;
+  box-shadow: 0 4px 0 var(--color-red-dark);
+}
+.btn--bingo:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 2px 0 var(--color-red-dark); }
+.btn--bingo:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+.bingo-chooser {
+  display: flex; flex-direction: column; gap: var(--space-2);
+  padding: var(--space-3); border: 2px solid var(--color-gold); border-radius: var(--radius-md); background: #fff;
+}
+.bingo-chooser__title { margin: 0; font-weight: 700; }
+.bingo-zone__note { margin: 0; font-weight: 600; }
+.btn--ok { background: var(--color-ok); border-color: var(--color-green-dark); color: var(--color-cream); }
+.btn--bad { background: var(--color-red); border-color: var(--color-red-dark); color: var(--color-cream); }
+
+.announce {
+  position: fixed; inset: auto 0 0 0; z-index: 50;
+  display: flex; justify-content: center;
+  padding: var(--space-3);
+  pointer-events: none;
+}
+.announce__card {
+  pointer-events: auto;
+  width: min(32rem, 100%);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface); color: var(--color-text);
+  border: 3px solid var(--color-gold); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  text-align: center;
+  animation: announce-in 0.3s ease-out;
+}
+.announce__card[data-tone="ok"] { border-color: var(--color-ok); }
+.announce__card[data-tone="bad"] { border-color: var(--color-red); }
+.announce__card[data-tone="win"] { border-width: 4px; }
+.announce__title { margin: 0 0 var(--space-2); font-family: var(--font-display); font-size: 1.375rem; font-weight: 700; overflow-wrap: anywhere; }
+.announce__body p { margin: var(--space-1) 0; font-weight: 600; overflow-wrap: anywhere; }
+.announce__card .btn { margin-top: var(--space-2); }
+.announce__card:not([data-tone="win"]) .btn { display: none; }
+.announce__card[data-tone="win"] { position: relative; }
+.announce:has([data-tone="win"]) { inset: 0; align-items: center; background: rgb(0 0 0 / 0.45); pointer-events: auto; }
+@keyframes announce-in { from { transform: translateY(20px); opacity: 0; } to { transform: none; opacity: 1; } }
+.confetti { position: fixed; inset: 0; z-index: 60; pointer-events: none; width: 100vw; height: 100vh; }
+
+.hall { margin: var(--space-4) 0; }
+.hall__title { margin: 0 0 var(--space-2); font-size: 1.125rem; }
+.hall__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.hall__item {
+  display: flex; flex-direction: column;
+  padding: var(--space-2) var(--space-3);
+  background: #fff; border-radius: var(--radius-md); border-left: 6px solid var(--color-green);
+}
+.hall__item--title { border-left-color: var(--color-gold); }
+.hall__meta { font-size: 0.875rem; opacity: 0.75; }
+.hall__who { font-size: 1.0625rem; overflow-wrap: anywhere; }
+.hall__prize { overflow-wrap: anywhere; }
+
+.round-info { flex-wrap: wrap; }
+.round-info__stages { flex-basis: 100%; margin: 0; padding-left: var(--space-4); font-size: 0.9375rem; }
+.round-info__stage { overflow-wrap: anywhere; }
+.round-info__stage.is-now { font-weight: 700; }
+.round-info__stage.is-done { text-decoration: line-through; opacity: 0.7; }
+
+.claims { display: flex; flex-direction: column; gap: var(--space-3); margin-bottom: var(--space-3); }
+.claims__title { margin: 0; font-size: 1.125rem; color: var(--color-red); }
+.claims__list { display: flex; flex-direction: column; gap: var(--space-3); }
+.claim { padding: var(--space-3); border: 3px solid var(--color-gold); border-radius: var(--radius-md); background: #fff; display: flex; flex-direction: column; gap: var(--space-2); }
+.claim--valid { border-color: var(--color-ok); }
+.claim--false { border-color: rgb(42 26 18 / 0.2); opacity: 0.75; }
+.claim__head { margin: 0; overflow-wrap: anywhere; }
+.claim__badge { padding: 0 var(--space-2); border-radius: var(--radius-round); background: var(--color-cream); font-size: 0.875rem; font-weight: 700; }
+.claim__verdict { margin: 0; font-weight: 700; }
+.claim__verdict.is-ok { color: var(--color-ok); }
+.claim__verdict.is-bad { color: var(--color-red); }
+.claim .bingo-card { max-width: 20rem; }
+
+.stage-editor { border: 2px dashed rgb(42 26 18 / 0.2); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); margin: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.stage-editor:has(> .stage-editor__legend[hidden]) { border: 0; padding: 0; }
+.stage-editor__legend { font-weight: 700; padding: 0 var(--space-1); }

@@ -13,6 +13,10 @@ import { createBoard } from '../ui/board.js';
 import { createVoice } from '../ui/voice.js';
 import { createSetupBox } from './setup-box.js';
 import { ballPool } from '../shared/patterns.js';
+import { createClaimsView } from './claims-view.js';
+import { createAnnouncer } from '../ui/announce.js';
+import { bingoStateFor, createGameEvents, pausedText } from '../ui/game-events.js';
+import { renderHall } from '../ui/hall.js';
 import { clearAdmin, loadAdmin, loadAdminRoom, saveAdmin, saveAdminRoom } from './session.js';
 
 /** @param {string} id */
@@ -56,6 +60,12 @@ const ui = {
   showHistory: /** @type {HTMLInputElement} */ ($('show-history')),
   allowAutoMark: /** @type {HTMLInputElement} */ ($('allow-auto-mark')),
   showPrize: /** @type {HTMLInputElement} */ ($('show-prize')),
+  disqualify: /** @type {HTMLInputElement} */ ($('disqualify')),
+  resetRoomBtn: /** @type {HTMLButtonElement} */ ($('reset-room-btn')),
+  pauseBtn: /** @type {HTMLButtonElement} */ ($('pause-btn')),
+  resumeBtn: /** @type {HTMLButtonElement} */ ($('resume-btn')),
+  roundOver: $('round-over'),
+  nextRoundBtn: /** @type {HTMLButtonElement} */ ($('next-round-btn')),
   gameStatus: $('game-status'),
   gameLobby: $('game-lobby'),
   gameRunning: $('game-running'),
@@ -81,21 +91,49 @@ const voice = createVoice();
 const drum = createDrum($('drum'), { onReveal: (ball) => voice.speakBall(ball) });
 const board = createBoard($('board'));
 const setupBox = createSetupBox($('setup-box'), { send: (msg) => app.socket?.send(msg) });
+const claimsView = createClaimsView($('claims'), { send: (msg) => app.socket?.send(msg) });
+const events = createGameEvents(createAnnouncer(), null);
 
 /** Estado de la partida que ve el anfitrión (siempre con historial). */
-const game = { status: 'lobby', round: 0, displayMs: 6000, total: TOTAL_BALLS, /** @type {number[]} */ history: [] };
+const game = {
+  status: 'lobby',
+  round: 0,
+  displayMs: 6000,
+  total: TOTAL_BALLS,
+  /** @type {number[]} */
+  history: [],
+  /** @type {import('./claims-view.js').AdminClaim[]} */
+  claims: [],
+  manualPause: false,
+  lockedBalls: 0,
+  /** @type {import('../ui/pattern-view.js').PatternRef} */
+  pattern: { id: 'any-line' },
+  lastStage: true,
+  coolingDown: false,
+};
 /** @type {ReturnType<typeof setTimeout> | undefined} */
 let drawCooldown;
 
 function renderGame() {
   const running = game.status !== 'lobby';
+  const live = game.status === 'playing' || game.status === 'paused';
+  const over = game.status === 'round_over';
+  const open = game.claims.some((c) => c.status === 'pending' || c.status === 'valid');
   ui.gameLobby.hidden = running;
   ui.gameRunning.hidden = !running;
+  ui.roundOver.hidden = !over;
+  ui.drawBtn.hidden = over;
+  ui.drawBtn.disabled = game.status !== 'playing' || game.coolingDown;
+  ui.pauseBtn.hidden = game.status !== 'playing';
+  ui.resumeBtn.hidden = game.status !== 'paused' || open;
+  ui.cancelRoundBtn.hidden = !live;
+  ui.undoBtn.hidden = !live;
+  claimsView.update(game.claims, { history: game.history, pattern: game.pattern, lastStage: game.lastStage, running: live });
   ui.gameStatus.textContent =
     game.status === 'playing'
       ? es.game.statusPlaying(game.round, game.history.length)
       : game.status === 'paused'
-        ? es.game.statusPaused(game.round)
+        ? pausedText(game.round, game.claims)
         : game.status === 'round_over'
           ? es.game.statusOver(game.round)
           : es.game.statusLobby;
@@ -108,15 +146,19 @@ function renderGame() {
       return li;
     })
   );
-  ui.undoBtn.disabled = game.history.length === 0;
+  ui.undoBtn.disabled = game.history.length <= game.lockedBalls || open;
   board.update(game.history);
 }
 
 /** Bloquea "Sacar bolita" mientras gira el bombo y hasta que el servidor deje sacar otra. */
 function startCooldown() {
+  game.coolingDown = true;
   ui.drawBtn.disabled = true;
   clearTimeout(drawCooldown);
-  drawCooldown = setTimeout(() => (ui.drawBtn.disabled = false), Math.max(SPIN_MS, MIN_DRAW_GAP_MS));
+  drawCooldown = setTimeout(() => {
+    game.coolingDown = false;
+    renderGame();
+  }, Math.max(SPIN_MS, MIN_DRAW_GAP_MS));
 }
 
 /** @param {string} code */
@@ -270,6 +312,7 @@ function onMessage(msg) {
   switch (msg.t) {
     case S2C.WELCOME:
       app.host = msg.you;
+      events.setMe(msg.you?.id);
       renderHost();
       break;
     case S2C.STATE:
@@ -279,6 +322,7 @@ function onMessage(msg) {
       ui.showHistory.checked = msg.settings.showHistoryToPlayers;
       ui.allowAutoMark.checked = msg.settings.allowAutoMark;
       ui.showPrize.checked = msg.settings.showPrizeToPlayers;
+      ui.disqualify.checked = msg.settings.disqualifyOnFalseBingo;
       renderHost();
       renderPlayers(msg.players);
       cardsPanel.update({
@@ -287,10 +331,17 @@ function onMessage(msg) {
         status: msg.room.status,
         autoMark: msg.prefs.autoMark,
         allowAutoMark: msg.settings.allowAutoMark,
-        pattern: msg.setup.pattern,
+        pattern: msg.setup.stages[msg.setup.current].pattern,
+        bingo: bingoStateFor(msg, app.host?.id),
       });
-      game.total = ballPool(msg.setup.pattern)?.length ?? TOTAL_BALLS;
+      game.pattern = msg.setup.stages[msg.setup.current].pattern;
+      game.lastStage = msg.setup.current >= msg.setup.stages.length - 1;
+      game.total = ballPool(game.pattern)?.length ?? TOTAL_BALLS;
+      game.claims = msg.claims;
+      game.manualPause = msg.game.manualPause;
+      game.lockedBalls = msg.game.lockedBalls ?? 0;
       setupBox.update(msg.setup, msg.room.status);
+      renderHall($('hall'), msg.hall);
       game.status = msg.room.status;
       game.round = msg.room.round;
       game.displayMs = msg.settings.ballDisplaySeconds * 1000;
@@ -308,7 +359,7 @@ function onMessage(msg) {
     case S2C.BALL_UNDONE:
       game.history = game.history.filter((b) => b !== msg.ball);
       clearTimeout(drawCooldown);
-      ui.drawBtn.disabled = false;
+      game.coolingDown = false;
       drum.hide();
       renderGame();
       break;
@@ -318,6 +369,16 @@ function onMessage(msg) {
     case S2C.PLAYERS:
       renderPlayers(msg.players);
       break;
+    case S2C.CLAIM_NEW:
+      events.claimNew(msg);
+      if (!msg.claim.auto) selectTab('control'); // a validar
+      break;
+    case S2C.CLAIM_RESOLVED:
+      events.claimResolved(msg);
+      break;
+    case S2C.STAGE_WON:
+      events.stageWon(msg, app.host?.name);
+      break;
     case S2C.ERROR:
       onError(msg.code, msg.cell, msg.cardId);
       break;
@@ -326,13 +387,17 @@ function onMessage(msg) {
 
 /** @param {string} code @param {{ row: number, col: number }} [cell] @param {string} [cardId] */
 function onError(code, cell, cardId) {
-  if (code.startsWith('card') || code === ERR.HOST_NOT_PLAYING || code === ERR.NOT_CALLED || code === ERR.AUTO_MARK_OFF) {
+  if (code.startsWith('card') || code === ERR.HOST_NOT_PLAYING || code === ERR.NOT_CALLED || code === ERR.AUTO_MARK_OFF || code === ERR.DISQUALIFIED || code === ERR.CLAIM_EXISTS) {
     return cardsPanel.showError(code, cell, cardId);
   }
-  if ([ERR.BAD_PATTERN, ERR.BAD_PRIZE, ERR.PRIZE_TEXT_INVALID].includes(code)) {
+  if ([ERR.BAD_PATTERN, ERR.BAD_PRIZE, ERR.PRIZE_TEXT_INVALID, ERR.BAD_STAGE].includes(code)) {
     return setupBox.showError(code);
   }
-  if ([ERR.TOO_SOON, ERR.NO_BALLS_LEFT, ERR.NOTHING_TO_UNDO, ERR.ROUND_RUNNING, ERR.ROUND_NOT_RUNNING].includes(code)) {
+  if (
+    [ERR.TOO_SOON, ERR.NO_BALLS_LEFT, ERR.NOTHING_TO_UNDO, ERR.ROUND_RUNNING, ERR.ROUND_NOT_RUNNING, ERR.ROUND_PAUSED,
+      ERR.ROUND_NOT_OVER, ERR.CLAIMS_PENDING, ERR.STAGE_WON, ERR.NO_WINNER, ERR.CLAIM_NOT_FOUND, ERR.CLAIM_NOT_PENDING,
+      ERR.CLAIM_AUTO, ERR.TOO_MANY_CLAIMS].includes(code)
+  ) {
     ui.gameError.textContent = errorText(code);
     setTimeout(() => (ui.gameError.textContent = ''), 4000);
     return;
@@ -388,6 +453,11 @@ ui.hostToggle.addEventListener('change', () => {
     }
     app.socket?.send({ t: C2S.HOST_PLAY, enabled: true, name: v.name });
   } else {
+    // Con la ronda en marcha se le retiran los cartones (PLAN §3.8): pedir confirmación.
+    if ((game.status === 'playing' || game.status === 'paused') && !confirm(es.admin.hostStopConfirm)) {
+      ui.hostToggle.checked = true;
+      return;
+    }
     app.socket?.send({ t: C2S.HOST_PLAY, enabled: false });
   }
 });
@@ -424,6 +494,16 @@ ui.allowAutoMark.addEventListener('change', () => {
 ui.showPrize.addEventListener('change', () => {
   app.socket?.send({ t: C2S.SETTINGS_UPDATE, showPrizeToPlayers: ui.showPrize.checked });
 });
+ui.disqualify.addEventListener('change', () => {
+  app.socket?.send({ t: C2S.SETTINGS_UPDATE, disqualifyOnFalseBingo: ui.disqualify.checked });
+});
+ui.resetRoomBtn.addEventListener('click', () => {
+  if (!confirm(es.admin.resetConfirm)) return;
+  app.socket?.send({ t: C2S.ROOM_RESET });
+});
+ui.pauseBtn.addEventListener('click', () => app.socket?.send({ t: C2S.ROUND_PAUSE }));
+ui.resumeBtn.addEventListener('click', () => app.socket?.send({ t: C2S.ROUND_RESUME }));
+ui.nextRoundBtn.addEventListener('click', () => app.socket?.send({ t: C2S.ROUND_NEXT }));
 ui.showHistory.addEventListener('change', () => {
   app.socket?.send({ t: C2S.SETTINGS_UPDATE, showHistoryToPlayers: ui.showHistory.checked });
 });

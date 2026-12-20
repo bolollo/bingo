@@ -2,6 +2,7 @@
 // Ronda, sorteo y marcado. Funciones puras que MUTAN el `game` recibido (sin APIs de Workers).
 import { ERR } from './protocol.js';
 import { CENTER, MIN_DRAW_GAP_MS, TOTAL_BALLS } from '../public/js/shared/constants.js';
+import { clearRoundData, hasPending, hasWinner } from './claims.js';
 
 /**
  * @typedef {Object} GameStore
@@ -12,6 +13,9 @@ import { CENTER, MIN_DRAW_GAP_MS, TOTAL_BALLS } from '../public/js/shared/consta
  * @property {Record<string, { id: string, ownerId: string, grid: number[][], marks: number[] }>} cards
  * @property {Record<string, { autoMark?: boolean }>} players
  * @property {{ allowAutoMark?: boolean }} [settings]  el marcado automático solo funciona si el anfitrión lo permite
+ * @property {import('./claims.js').Claim[]} [claims]
+ * @property {number} [stageIndex]
+ * @property {number} [lockedBalls]  bolas de etapas ya cerradas: no se pueden deshacer
  */
 
 /** @typedef {{ ok: false, code: string }} GameError */
@@ -35,10 +39,12 @@ export function remainingBalls(g, pool = null) {
 
 /** @param {GameStore} g */
 function clearRound(g) {
-  g.balls = [];
+  clearRoundData(/** @type {any} */ (g));
   g.lastDrawAt = 0;
-  for (const c of Object.values(g.cards)) c.marks = [];
 }
+
+/** ¿Hay bingos por resolver o por anunciar en la etapa en curso? @param {GameStore} g */
+const claimsOpen = (g) => Boolean(g.claims) && (hasPending(/** @type {any} */ (g)) || hasWinner(/** @type {any} */ (g)));
 
 /**
  * @param {GameStore} g
@@ -58,7 +64,7 @@ export function startRound(g) {
  * @returns {{ ok: true } | GameError}
  */
 export function cancelRound(g) {
-  if (g.status === 'lobby') return { ok: false, code: ERR.ROUND_NOT_RUNNING };
+  if (!canMark(g.status)) return { ok: false, code: ERR.ROUND_NOT_RUNNING };
   clearRound(g);
   g.status = 'lobby';
   return { ok: true };
@@ -92,6 +98,7 @@ function autoMarkBall(g, ball, only) {
  * @returns {{ ok: true, ball: number, changedOwners: Set<string> } | GameError}
  */
 export function drawBall(g, now, randInt, pool = null) {
+  if (g.status === 'paused') return { ok: false, code: ERR.ROUND_PAUSED };
   if (g.status !== 'playing') return { ok: false, code: ERR.ROUND_NOT_RUNNING };
   if (now - g.lastDrawAt < MIN_DRAW_GAP_MS) return { ok: false, code: ERR.TOO_SOON };
   const left = remainingBalls(g, pool);
@@ -109,8 +116,11 @@ export function drawBall(g, now, randInt, pool = null) {
  */
 export function undoBall(g) {
   if (!canMark(g.status)) return { ok: false, code: ERR.ROUND_NOT_RUNNING };
-  const ball = g.balls.pop();
-  if (ball === undefined) return { ok: false, code: ERR.NOTHING_TO_UNDO };
+  // Con un bingo en revisión, deshacer cambiaría la validez: primero se resuelve.
+  if (claimsOpen(g)) return { ok: false, code: ERR.CLAIMS_PENDING };
+  // Las bolas de una etapa ya cerrada (con ganador anunciado) no se devuelven.
+  if (g.balls.length <= (g.lockedBalls ?? 0)) return { ok: false, code: ERR.NOTHING_TO_UNDO };
+  const ball = /** @type {number} */ (g.balls.pop());
   const changedOwners = new Set();
   for (const c of Object.values(g.cards)) {
     const i = c.marks.indexOf(ball);

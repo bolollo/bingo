@@ -82,8 +82,12 @@ export function createPatternPreview(container) {
   };
 }
 
+/** @typedef {{ pattern: PatternRef, prize: Prize }} Stage */
+/** @typedef {{ stages: Stage[], current: number }} RoundSetup */
+
 /**
- * Caja "Esta ronda": vista previa de la figura, su nombre y el premio.
+ * Caja "Esta ronda": vista previa de la figura en juego, su nombre y su premio; con varias etapas,
+ * la lista de etapas (las ya ganadas, la que se juega y las siguientes).
  * @param {HTMLElement} container
  */
 export function createRoundInfo(container) {
@@ -95,27 +99,49 @@ export function createRoundInfo(container) {
   text.className = 'round-info__text';
   const title = document.createElement('h3');
   title.className = 'round-info__title';
-  title.textContent = es.round.title;
   const pattern = document.createElement('p');
   pattern.className = 'round-info__pattern';
   const fast = document.createElement('p');
   fast.className = 'round-info__fast';
   const prize = document.createElement('p');
   prize.className = 'round-info__prize';
+  const stages = document.createElement('ol');
+  stages.className = 'round-info__stages';
   text.append(title, pattern, fast, prize);
-  box.append(preview, text);
+  box.append(preview, text, stages);
   container.replaceChildren(box);
   const mini = createPatternPreview(preview);
 
   return {
-    /** @param {RoundSetup} setup */
-    update(setup) {
-      mini.set(setup.pattern);
-      pattern.textContent = `${es.round.patternLabel}: ${patternName(setup.pattern)}`;
-      const col = setup.pattern.fast ? columnOf(setup.pattern.id) : null;
+    /** @param {RoundSetup} setup @param {string} [status] */
+    update(setup, status = 'lobby') {
+      const n = setup.stages.length;
+      const i = Math.min(setup.current, n - 1);
+      const stage = setup.stages[i];
+      mini.set(stage.pattern);
+      title.textContent = n > 1 ? `${es.round.title} · ${es.round.stageLabel(i, n)}` : es.round.title;
+      pattern.textContent = `${es.round.patternLabel}: ${patternName(stage.pattern)}`;
+      const col = stage.pattern.fast ? columnOf(stage.pattern.id) : null;
       fast.hidden = col === null;
       fast.textContent = col === null ? '' : es.round.fastPlay(LETTERS[col]);
-      prize.textContent = `${es.round.prizeLabel}: ${prizeText(setup.prize)}`;
+      prize.textContent = `${es.round.prizeLabel}: ${prizeText(stage.prize)}`;
+      stages.hidden = n < 2;
+      stages.replaceChildren(
+        ...(n < 2
+          ? []
+          : setup.stages.map((st, k) => {
+              const li = document.createElement('li');
+              const done = k < i || (status === 'round_over' && k <= i);
+              const now = k === i && (status === 'playing' || status === 'paused');
+              li.className = 'round-info__stage';
+              if (done) li.classList.add('is-done');
+              if (now) li.classList.add('is-now');
+              const state = done ? ` (${es.round.stageDone})` : now ? ` (${es.round.stageNow})` : '';
+              const short = st.prize?.kind === 'hidden' ? es.round.prizeHiddenShort : prizeText(st.prize);
+              li.textContent = `${es.round.stageLabel(k, n)}: ${patternName(st.pattern)} — ${short}${state}`;
+              return li;
+            })),
+      );
     },
   };
 }

@@ -11,6 +11,9 @@ import { createDrum, renderBall } from '../ui/drum.js';
 import { createVoice } from '../ui/voice.js';
 import { SPIN_MS } from '../shared/constants.js';
 import { createRoundInfo } from '../ui/pattern-view.js';
+import { createAnnouncer } from '../ui/announce.js';
+import { bingoStateFor, createGameEvents, pausedText } from '../ui/game-events.js';
+import { renderHall } from '../ui/hall.js';
 import { clearSession, lastRoom, loadSession, saveSession } from './session.js';
 
 /** @param {string} id */
@@ -38,6 +41,8 @@ const cardsPanel = createCardsPanel($('cards-panel'), { send: (msg) => app.socke
 const voice = createVoice();
 const drum = createDrum($('drum'), { onReveal: (ball) => voice.speakBall(ball) });
 const roundInfo = createRoundInfo($('round-info'));
+const events = createGameEvents(createAnnouncer(), null);
+const hallBox = $('hall');
 const statusLine = $('status-line');
 const historyBox = $('history');
 const historyList = $('history-list');
@@ -51,6 +56,8 @@ const game = {
   displayMs: 6000,
   /** @type {number[] | null} null si el anfitrión no comparte el historial */
   history: null,
+  /** @type {import('../ui/game-events.js').PublicClaim[]} bingos de la etapa en curso */
+  claims: [],
 };
 
 function renderStatus() {
@@ -58,7 +65,7 @@ function renderStatus() {
     game.status === 'playing'
       ? es.game.statusPlaying(game.round, game.count)
       : game.status === 'paused'
-        ? es.game.statusPaused(game.round)
+        ? pausedText(game.round, game.claims)
         : game.status === 'round_over'
           ? es.game.statusOver(game.round)
           : es.game.statusLobby;
@@ -158,6 +165,7 @@ function onMessage(msg) {
   switch (msg.t) {
     case S2C.WELCOME:
       app.me = msg.you;
+      events.setMe(msg.you.id);
       saveSession(app.code, { token: msg.playerToken, name: msg.you.name });
       setRoomInUrl(app.code);
       showLobby();
@@ -170,9 +178,12 @@ function onMessage(msg) {
         status: msg.room.status,
         autoMark: msg.prefs.autoMark,
         allowAutoMark: msg.settings.allowAutoMark,
-        pattern: msg.setup.pattern,
+        pattern: msg.setup.stages[msg.setup.current].pattern,
+        bingo: bingoStateFor(msg, app.me?.id),
       });
-      roundInfo.update(msg.setup);
+      roundInfo.update(msg.setup, msg.room.status);
+      renderHall(hallBox, msg.hall);
+      game.claims = msg.claims;
       const wasRound = game.round;
       game.status = msg.room.status;
       game.round = msg.room.round;
@@ -204,6 +215,15 @@ function onMessage(msg) {
     case S2C.PLAYERS:
       renderPlayers(msg.players);
       break;
+    case S2C.CLAIM_NEW:
+      events.claimNew(msg);
+      break;
+    case S2C.CLAIM_RESOLVED:
+      events.claimResolved(msg);
+      break;
+    case S2C.STAGE_WON:
+      events.stageWon(msg, app.me?.name);
+      break;
     case S2C.ERROR:
       onError(msg.code, msg.cell, msg.cardId);
       break;
@@ -213,7 +233,7 @@ function onMessage(msg) {
 /** @param {string} code @param {{ row: number, col: number }} [cell] @param {string} [cardId] */
 function onError(code, cell, cardId) {
   if (code === ERR.SESSION_REPLACED) return; // lo gestiona onFatal
-  if (code.startsWith('card') || code === ERR.NOT_CALLED || code === ERR.ROUND_NOT_RUNNING || code === ERR.AUTO_MARK_OFF) {
+  if (code.startsWith('card') || code.startsWith('claim') || [ERR.NOT_CALLED, ERR.ROUND_NOT_RUNNING, ERR.AUTO_MARK_OFF, ERR.DISQUALIFIED, ERR.TOO_MANY_CLAIMS].includes(code)) {
     return cardsPanel.showError(code, cell, cardId);
   }
   if (JOIN_ERRORS.has(code)) {

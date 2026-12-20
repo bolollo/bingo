@@ -3,7 +3,7 @@
 // personalizada) y selector de premio (catálogo, propio, sorpresa o ninguno). El servidor valida todo.
 import { es } from '../i18n/es.js';
 import { C2S } from '../shared/protocol.js';
-import { GRID_SIZE, LETTERS } from '../shared/constants.js';
+import { GRID_SIZE, LETTERS, MAX_STAGES } from '../shared/constants.js';
 import { CATEGORIES, CUSTOM_ID, FREE_INDEX, PATTERNS, columnOf } from '../shared/patterns.js';
 import { PRIZES, PRIZE_CATEGORIES, PRIZE_TEXT_MAX } from '../shared/prizes.js';
 import { createPatternPreview } from '../ui/pattern-view.js';
@@ -34,26 +34,29 @@ function button(text, variant = '') {
 }
 
 /**
- * @param {HTMLElement} container
- * @param {{ send: (msg: object) => void }} io
+ * Figura y premio de una etapa.
+ * @param {number} index  etapa (0 = la primera)
+ * @param {(msg: object) => void} send
  */
-export function createSetupBox(container, { send }) {
+function createStageEditor(index, send) {
   /** @type {{ pattern: import('../ui/pattern-view.js').PatternRef, prize: import('../ui/pattern-view.js').Prize }} */
   let server = { pattern: { id: 'any-line' }, prize: null };
   let status = 'lobby';
+  let stageCount = 1;
+  /** Ids únicos por etapa (la primera conserva los de siempre). @param {string} base */
+  const idFor = (base) => (index === 0 ? base : `${base}-${index + 1}`);
   /** Casillas del editor de figura personalizada. */
   let custom = new Set();
   /** El anfitrión eligió "personalizada" o "propio" y todavía no lo ha guardado. */
   const draft = { pattern: false, prize: false };
 
-  const box = el('section', 'box setup-box');
-  const title = el('h3', 'box__title', es.admin.setupTitle);
-  const hint = el('p', 'field__hint', es.admin.setupLocked);
+  const box = el('fieldset', 'stage-editor');
+  const legend = el('legend', 'stage-editor__legend', es.admin.stageTitle(index));
 
   // ── Figura ──
   const patternField = el('label', 'field');
   const patternSelect = /** @type {HTMLSelectElement} */ (el('select', 'input'));
-  patternSelect.id = 'pattern-select';
+  patternSelect.id = idFor('pattern-select');
   for (const cat of CATEGORIES) {
     const group = /** @type {HTMLOptGroupElement} */ (el('optgroup'));
     group.label = /** @type {Record<string, string>} */ (es.patterns.categories)[cat];
@@ -71,12 +74,12 @@ export function createSetupBox(container, { send }) {
   const fastLabel = /** @type {HTMLLabelElement} */ (el('label', 'switch switch--small'));
   const fastInput = /** @type {HTMLInputElement} */ (el('input'));
   fastInput.type = 'checkbox';
-  fastInput.id = 'fast-play';
+  fastInput.id = idFor('fast-play');
   const fastText = el('span');
   fastLabel.append(fastInput, fastText);
 
   const editor = el('div', 'pattern-editor');
-  editor.id = 'pattern-editor';
+  editor.id = idFor('pattern-editor');
   const edGrid = el('div', 'pattern-editor__grid');
   edGrid.setAttribute('role', 'group');
   edGrid.setAttribute('aria-label', es.admin.customEditTitle);
@@ -107,7 +110,7 @@ export function createSetupBox(container, { send }) {
   // ── Premio ──
   const prizeField = el('label', 'field');
   const prizeSelect = /** @type {HTMLSelectElement} */ (el('select', 'input'));
-  prizeSelect.id = 'prize-select';
+  prizeSelect.id = idFor('prize-select');
   prizeSelect.append(option(PRIZE_NONE, es.admin.prizeNone));
   for (const cat of PRIZE_CATEGORIES) {
     const group = /** @type {HTMLOptGroupElement} */ (el('optgroup'));
@@ -123,7 +126,7 @@ export function createSetupBox(container, { send }) {
   const ownForm = /** @type {HTMLFormElement} */ (el('form', 'prize-own'));
   const ownLabel = el('label', 'field');
   const ownInput = /** @type {HTMLInputElement} */ (el('input', 'input'));
-  ownInput.id = 'prize-own';
+  ownInput.id = idFor('prize-own');
   ownInput.maxLength = PRIZE_TEXT_MAX;
   ownInput.placeholder = es.admin.prizeCustomPlaceholder;
   ownInput.autocomplete = 'off';
@@ -133,14 +136,14 @@ export function createSetupBox(container, { send }) {
   ownForm.append(ownLabel, ownSave);
 
   const surpriseBtn = button(es.admin.prizeSurprise);
-  surpriseBtn.id = 'prize-surprise';
+  surpriseBtn.id = idFor('prize-surprise');
   const error = el('p', 'form__error');
   error.setAttribute('role', 'alert');
 
   const patternRow = el('div', 'setup-box__pattern');
   patternRow.append(patternField, previewBox);
-  box.append(title, hint, patternRow, fastLabel, editor, prizeField, ownForm, surpriseBtn, error);
-  container.replaceChildren(box);
+  const fastNote = el('p', 'field__hint', es.admin.stagesFastNote);
+  box.append(legend, patternRow, fastLabel, fastNote, editor, prizeField, ownForm, surpriseBtn, error);
 
   // ── Pintado ──
   const locked = () => status === 'playing' || status === 'paused';
@@ -168,7 +171,10 @@ export function createSetupBox(container, { send }) {
     renderEditor();
 
     const col = columnOf(patternSelect.value);
-    fastLabel.hidden = col === null;
+    // La jugada rápida solo tiene sentido con una etapa (las siguientes necesitan bolas de todas las letras).
+    fastLabel.hidden = col === null || stageCount > 1;
+    fastNote.hidden = col === null || stageCount === 1;
+    legend.hidden = stageCount === 1;
     if (col !== null) {
       fastText.textContent = es.admin.fastPlayLabel(LETTERS[col]);
       fastInput.checked = server.pattern.id === patternSelect.value ? server.pattern.fast !== false : true;
@@ -186,7 +192,7 @@ export function createSetupBox(container, { send }) {
   /** @param {object} msg */
   function act(msg) {
     error.textContent = '';
-    send(msg);
+    send({ ...msg, stage: index });
   }
 
   patternSelect.addEventListener('change', () => {
@@ -235,10 +241,12 @@ export function createSetupBox(container, { send }) {
   render();
 
   return {
-    /** @param {typeof server} setup @param {string} roomStatus */
-    update(setup, roomStatus) {
-      server = setup;
+    root: box,
+    /** @param {typeof server} stage @param {string} roomStatus @param {number} count */
+    update(stage, roomStatus, count) {
+      server = stage;
       status = roomStatus;
+      stageCount = count;
       if (locked()) draft.pattern = false;
       render();
     },
@@ -252,3 +260,53 @@ export function createSetupBox(container, { send }) {
     },
   };
 }
+
+/**
+ * Caja "Figura y premio": número de etapas (premios intermedios) y un editor por etapa.
+ * @param {HTMLElement} container
+ * @param {{ send: (msg: object) => void }} io
+ */
+export function createSetupBox(container, { send }) {
+  let status = 'lobby';
+  /** Último editor que envió algo: a él van los errores. */
+  let lastEditor = 0;
+  const box = el('section', 'box setup-box');
+  const title = el('h3', 'box__title', es.admin.setupTitle);
+  const hint = el('p', 'field__hint', es.admin.setupLocked);
+
+  const countField = el('label', 'field inline-field');
+  const countSelect = /** @type {HTMLSelectElement} */ (el('select', 'input input--small'));
+  countSelect.id = 'stages-select';
+  for (let n = 1; n <= MAX_STAGES; n++) countSelect.append(option(String(n), String(n)));
+  countField.append(el('span', 'field__label', es.admin.stagesLabel), countSelect);
+  const countHint = el('p', 'field__hint', es.admin.stagesHint);
+  countSelect.addEventListener('change', () => send({ t: C2S.STAGES_SET, count: Number(countSelect.value) }));
+
+  const editors = Array.from({ length: MAX_STAGES }, (_, i) =>
+    createStageEditor(i, (msg) => {
+      lastEditor = i;
+      send(msg);
+    })
+  );
+  box.append(title, hint, countField, countHint, ...editors.map((e) => e.root));
+  container.replaceChildren(box);
+
+  return {
+    /** @param {{ stages: { pattern: import('../ui/pattern-view.js').PatternRef, prize: import('../ui/pattern-view.js').Prize }[], current: number }} setup @param {string} roomStatus */
+    update(setup, roomStatus) {
+      status = roomStatus;
+      const n = setup.stages.length;
+      countSelect.value = String(n);
+      countSelect.disabled = status === 'playing' || status === 'paused';
+      editors.forEach((e, i) => {
+        e.root.hidden = i >= n;
+        if (i < n) e.update(setup.stages[i], status, n);
+      });
+    },
+    /** @param {string} code */
+    showError(code) {
+      editors[lastEditor].showError(code);
+    },
+  };
+}
+

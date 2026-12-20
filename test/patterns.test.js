@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   PATTERNS, CATEGORIES, getPattern, resolvePattern, normalizeCustomCells, isPatternComplete, completedAt,
-  previewFrames, targetCells, LINES, FREE_INDEX, DEFAULT_PATTERN_ID,
+  previewFrames, targetCells, LINES, FREE_INDEX, DEFAULT_PATTERN_ID, winningCells,
 } from '../public/js/shared/patterns.js';
 import { randomCard } from '../public/js/shared/cards.js';
 import { randomInt } from '../src/random.js';
@@ -181,3 +181,14 @@ describe('vistas previas y casillas objetivo', () => {
     for (const cells of dbl) expect(isPatternComplete(getPattern('double-line'), G, new Set(ballsFor(cells)))).toBe(true);
   });
 });
+
+describe('winningCells (lo que ve el anfitrión al validar)', () => {
+  it('devuelve las casillas con las que se completó, o null', () => {
+    expect(winningCells(getPattern('row-1'), G, new Set([1, 16, 31, 46, 61]))).toEqual([0, 1, 2, 3, 4]);
+    expect(winningCells(getPattern('any-line'), G, new Set([16, 17, 18, 19, 20]))).toEqual([1, 6, 11, 16, 21]);
+    expect(winningCells(getPattern('any-line'), G, new Set([16, 17]))).toBeNull();
+    const dbl = winningCells(getPattern('double-line'), G, new Set([1, 16, 31, 46, 61, 5, 20, 35, 50, 65]));
+    expect(dbl).toEqual([0, 1, 2, 3, 4, 20, 21, 22, 23, 24]);
+  });
+});
+

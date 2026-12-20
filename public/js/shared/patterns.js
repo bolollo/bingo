@@ -152,6 +152,28 @@ export function completedAt(pattern, grid, balls) {
 }
 
 /**
+ * Casillas con las que la figura está completa en este cartón (para enseñárselas al anfitrión al
+ * validar un bingo), o null si no lo está.
+ * @param {Pattern} pattern
+ * @param {number[][]} grid
+ * @param {Set<number>} called
+ * @returns {Cells | null}
+ */
+export function winningCells(pattern, grid, called) {
+  const covered = coveredFn(grid, called);
+  switch (pattern.kind) {
+    case 'shape':
+      return pattern.cells.every(covered) ? pattern.cells : null;
+    case 'anyOf':
+      return pattern.shapes.find((s) => s.every(covered)) ?? null;
+    case 'lines': {
+      const done = LINES.filter((l) => l.every(covered));
+      return done.length >= pattern.count ? union(...done) : null;
+    }
+  }
+}
+
+/**
  * Casillas fijas que cuentan (para resaltarlas en los cartones). Solo existen en las figuras `shape`.
  * @param {Pattern} pattern
  * @returns {Cells | null}

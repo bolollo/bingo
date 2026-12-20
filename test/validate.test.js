@@ -193,4 +193,22 @@ describe('parseClientMessage', () => {
     expect(ok({ t: 'pattern.set', id: 'col-g', fast: false }).ok).toBe(true);
     expect(ok({ t: 'pattern.set', id: 'col-g', fast: 1 }).ok).toBe(false);
   });
+
+  it('mensajes de la Fase 6', () => {
+    expect(ok({ t: 'bingo.claim', cardId: 'abcd1234' }).ok).toBe(true);
+    expect(ok({ t: 'bingo.claim', cardId: 'x' }).ok).toBe(false);
+    expect(ok({ t: 'claim.resolve', claimId: 'abcd1234', valid: true }).ok).toBe(true);
+    expect(ok({ t: 'claim.resolve', claimId: 'abcd1234' }).ok).toBe(false);
+    expect(ok({ t: 'stages.set', count: 3 }).ok).toBe(true);
+    expect(ok({ t: 'stages.set', count: 4 }).ok).toBe(false);
+    expect(ok({ t: 'pattern.set', stage: 2, id: 'full' }).ok).toBe(true);
+    expect(ok({ t: 'pattern.set', stage: 3, id: 'full' }).ok).toBe(false);
+    expect(ok({ t: 'prize.set', stage: 1, clear: true }).ok).toBe(true);
+    expect(ok({ t: 'prize.set', stage: 1 }).ok).toBe(false);
+    for (const t of ['stage.close', 'round.pause', 'round.resume', 'round.next', 'room.reset']) {
+      expect(ok({ t }).ok, t).toBe(true);
+      expect(ok({ t, x: 1 }).ok, t).toBe(false);
+    }
+    expect(ok({ t: 'settings.update', disqualifyOnFalseBingo: true }).ok).toBe(true);
+  });
 });

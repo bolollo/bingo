@@ -2,7 +2,7 @@
 // Validación pura de datos de entrada (nombres, códigos de sala, mensajes).
 // La usa el servidor (autoridad) y el cliente (para avisar antes de enviar).
 import { C2S, ERR, MAX_MESSAGE_CHARS } from './protocol.js';
-import { GRID_SIZE, MAX_BALL_SECONDS, MAX_CARDS_LIMIT, MIN_BALL_SECONDS, TOTAL_BALLS } from './constants.js';
+import { GRID_SIZE, MAX_BALL_SECONDS, MAX_CARDS_LIMIT, MAX_STAGES, MIN_BALL_SECONDS, TOTAL_BALLS } from './constants.js';
 import { PRIZE_TEXT_MAX } from './prizes.js';
 
 export const NAME_MAX = 24;
@@ -126,6 +126,7 @@ const VALIDATORS = {
   [C2S.CARDS_MIXED]: (m) => onlyFields(m, ['t', 'fixed']) && isGridShape(m.fixed, true),
   [C2S.CARDS_MANUAL]: (m) => onlyFields(m, ['t', 'grid']) && isGridShape(m.grid, false),
   [C2S.CARDS_REMOVE]: (m) => onlyFields(m, ['t', 'cardId']) && isCardId(m.cardId),
+  [C2S.BINGO_CLAIM]: (m) => onlyFields(m, ['t', 'cardId']) && isCardId(m.cardId),
   [C2S.CARDS_REGENERATE]: (m) => onlyFields(m, ['t', 'cardId']) && isCardId(m.cardId),
   [C2S.MARK]: (m) =>
     onlyFields(m, ['t', 'cardId', 'row', 'col', 'on']) &&
@@ -135,15 +136,17 @@ const VALIDATORS = {
     typeof m.on === 'boolean',
   [C2S.PREFS]: (m) => onlyFields(m, ['t', 'autoMark']) && typeof m.autoMark === 'boolean',
   [C2S.SETTINGS_UPDATE]: (m) =>
-    onlyFields(m, ['t', 'maxCardsPerPlayer', 'ballDisplaySeconds', 'showHistoryToPlayers', 'allowAutoMark', 'showPrizeToPlayers']) &&
+    onlyFields(m, ['t', 'maxCardsPerPlayer', 'ballDisplaySeconds', 'showHistoryToPlayers', 'allowAutoMark', 'showPrizeToPlayers', 'disqualifyOnFalseBingo']) &&
     Object.keys(m).length > 1 &&
     (m.maxCardsPerPlayer === undefined || isIntIn(m.maxCardsPerPlayer, 1, MAX_CARDS_LIMIT)) &&
     (m.ballDisplaySeconds === undefined || isIntIn(m.ballDisplaySeconds, MIN_BALL_SECONDS, MAX_BALL_SECONDS)) &&
     (m.showHistoryToPlayers === undefined || typeof m.showHistoryToPlayers === 'boolean') &&
     (m.allowAutoMark === undefined || typeof m.allowAutoMark === 'boolean') &&
-    (m.showPrizeToPlayers === undefined || typeof m.showPrizeToPlayers === 'boolean'),
+    (m.showPrizeToPlayers === undefined || typeof m.showPrizeToPlayers === 'boolean') &&
+    (m.disqualifyOnFalseBingo === undefined || typeof m.disqualifyOnFalseBingo === 'boolean'),
   [C2S.PATTERN_SET]: (m) =>
-    onlyFields(m, ['t', 'id', 'cells', 'fast']) &&
+    onlyFields(m, ['t', 'stage', 'id', 'cells', 'fast']) &&
+    (m.stage === undefined || isIntIn(m.stage, 0, MAX_STAGES - 1)) &&
     typeof m.id === 'string' &&
     (m.fast === undefined || typeof m.fast === 'boolean') &&
     m.id.length <= 32 &&
@@ -152,8 +155,9 @@ const VALIDATORS = {
       : m.cells === undefined),
   // Exactamente una forma: del catálogo, texto propio, sorpresa o quitarlo.
   [C2S.PRIZE_SET]: (m) =>
-    onlyFields(m, ['t', 'id', 'text', 'surprise', 'clear']) &&
-    Object.keys(m).length === 2 &&
+    onlyFields(m, ['t', 'stage', 'id', 'text', 'surprise', 'clear']) &&
+    (m.stage === undefined || isIntIn(m.stage, 0, MAX_STAGES - 1)) &&
+    Object.keys(m).filter((k) => k !== 'stage').length === 2 &&
     ((typeof m.id === 'string' && m.id.length <= 32) ||
       (typeof m.text === 'string' && m.text.length <= PRIZE_TEXT_MAX * 8) ||
       m.surprise === true ||
@@ -162,6 +166,13 @@ const VALIDATORS = {
   [C2S.ROUND_CANCEL]: (m) => onlyFields(m, ['t']),
   [C2S.BALL_DRAW]: (m) => onlyFields(m, ['t']),
   [C2S.BALL_UNDO]: (m) => onlyFields(m, ['t']),
+  [C2S.STAGES_SET]: (m) => onlyFields(m, ['t', 'count']) && isIntIn(m.count, 1, MAX_STAGES),
+  [C2S.CLAIM_RESOLVE]: (m) => onlyFields(m, ['t', 'claimId', 'valid']) && isCardId(m.claimId) && typeof m.valid === 'boolean',
+  [C2S.STAGE_CLOSE]: (m) => onlyFields(m, ['t']),
+  [C2S.ROUND_PAUSE]: (m) => onlyFields(m, ['t']),
+  [C2S.ROUND_RESUME]: (m) => onlyFields(m, ['t']),
+  [C2S.ROUND_NEXT]: (m) => onlyFields(m, ['t']),
+  [C2S.ROOM_RESET]: (m) => onlyFields(m, ['t']),
   [C2S.PLAYER_KICK]: (m) =>
     onlyFields(m, ['t', 'playerId']) && typeof m.playerId === 'string' && PLAYER_ID_RE.test(m.playerId),
   [C2S.HOST_PLAY]: (m) =>

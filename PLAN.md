@@ -56,6 +56,7 @@ Un bingo online, gratuito y de temática navideña venezolana, para que una fami
 4. El admin ve el cartón con las casillas de la figura resaltadas y decide **Válido** o **Falso**.
 5. Si hay varias reclamaciones seguidas, se revisan por orden de llegada. Varias válidas = **empate**, el premio se comparte.
 6. Al resolver todas: si hubo al menos una válida, el admin cierra la ronda (se anuncia ganador/es, confeti, Salón de la Fama). Si todas fueron falsas, se reanuda la partida.
+   - Con **etapas** (premios intermedios, Fase 6): "cerrar" anuncia el ganador de la etapa y la partida sigue con las mismas bolas en la siguiente; la ronda termina al cerrar la última.
 7. Reclamaciones recibidas con la ronda ya cerrada se rechazan.
 8. Si quien canta bingo es **el propio anfitrión** (cuando juega), el admin no puede resolverlo: el servidor aplica su cálculo (válido o falso) y lo anuncia a todos. Ver 3.8.
 
@@ -216,14 +217,15 @@ El servidor envía a cada jugador **solo**: su estado, sus cartones y marcas, la
 
 ### Fase 6 — Cantar bingo, validación y ganadores
 **Objetivo:** una ronda completa de principio a fin.
-- [ ] Botón "¡BINGO!" del jugador, con selección de cartón.
-- [ ] Pausa automática, cola de reclamaciones, cálculo "completado en bola #X / actual #Y".
-- [ ] Panel del admin para validar: cartón con casillas resaltadas, indicador del servidor y botones Válido / Falso.
-- [ ] Empates, bingo falso (aviso y descalificación opcional), reanudar partida.
-- [ ] Cierre de ronda: anuncio a todos, confeti, premio, **Salón de la Fama** de la sesión.
-- [ ] Siguiente ronda (reinicia bolas y marcas, conserva cartones), pausa/reanudar, reiniciar sala.
-- [ ] Tests de reclamaciones concurrentes y de los estados de sala.
-- [ ] Reclamaciones del anfitrión: resolución automática por el servidor, el admin no puede anularla, anuncio a todos y empate con otro jugador. Tests.
+- [x] Botón "¡BINGO!" del jugador, con selección de cartón.
+- [x] Pausa automática, cola de reclamaciones, cálculo "completado en bola #X / actual #Y".
+- [x] Panel del admin para validar: cartón con casillas resaltadas, indicador del servidor y botones Válido / Falso.
+- [x] Empates, bingo falso (aviso y descalificación opcional), reanudar partida.
+- [x] Cierre de ronda: anuncio a todos, confeti, premio, **Salón de la Fama** de la sesión.
+- [x] Siguiente ronda (reinicia bolas y marcas, conserva cartones), pausa/reanudar, reiniciar sala.
+- [x] Tests de reclamaciones concurrentes y de los estados de sala.
+- [x] Reclamaciones del anfitrión: resolución automática por el servidor, el admin no puede anularla, anuncio a todos y empate con otro jugador. Tests.
+- [x] **Premios intermedios por etapas** (pedido por el usuario): 1-3 etapas por ronda, cada una con figura y premio; al anunciar el ganador de una se sigue con las mismas bolas.
 
 **Aceptación:** se juega una ronda completa con varios jugadores, incluyendo un bingo falso y un empate.
 

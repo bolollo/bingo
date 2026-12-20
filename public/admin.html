@@ -80,6 +80,11 @@
           <p class="field__hint" data-i18n="admin.startHint"></p>
         </div>
         <div id="game-running" hidden>
+          <div id="claims"></div>
+          <div id="round-over" hidden>
+            <button class="btn btn--primary btn--block btn--big" type="button" id="next-round-btn" data-i18n="admin.nextRound"></button>
+            <p class="field__hint" data-i18n="admin.nextRoundHint"></p>
+          </div>
           <button class="btn btn--primary btn--block btn--big" type="button" id="draw-btn" data-i18n="admin.draw"></button>
           <p class="ball-count" id="ball-count"></p>
           <div id="board"></div>
@@ -89,6 +94,8 @@
             <ol class="history__list" id="history-list"></ol>
           </div>
           <div class="row">
+            <button class="btn btn--ghost" type="button" id="pause-btn" data-i18n="admin.pause"></button>
+            <button class="btn" type="button" id="resume-btn" data-i18n="admin.resume"></button>
             <button class="btn btn--ghost" type="button" id="undo-btn" data-i18n="admin.undo"></button>
             <button class="btn btn--ghost" type="button" id="cancel-round-btn" data-i18n="admin.cancelRound"></button>
           </div>
@@ -101,6 +108,8 @@
       </section>
 
       <div id="setup-box"></div>
+
+      <section class="hall" id="hall"></section>
 
       <label class="field">
         <span class="field__label" data-i18n="admin.linkLabel"></span>
@@ -148,6 +157,11 @@
           <input type="checkbox" id="show-prize">
           <span data-i18n="admin.showPrizeLabel"></span>
         </label>
+        <label class="switch switch--small">
+          <input type="checkbox" id="disqualify">
+          <span data-i18n="admin.disqualifyLabel"></span>
+        </label>
+        <button class="btn btn--ghost" type="button" id="reset-room-btn" data-i18n="admin.resetRoom"></button>
       </fieldset>
 
       <div class="players">

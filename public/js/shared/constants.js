@@ -36,3 +36,6 @@ export const MAX_BALL_SECONDS = 15;
 export const SPIN_MS = 2500;
 /** Separación mínima entre dos sorteos (evita el doble clic). */
 export const MIN_DRAW_GAP_MS = 3000;
+
+/** Etapas (premios intermedios) por ronda: p. ej. columna G y después cartón lleno. */
+export const MAX_STAGES = 3;

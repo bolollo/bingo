@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { setPattern, setPrize, canChangePattern } from '../src/round-setup.js';
+import { setPattern, setPrize, canChangePattern, setStageCount, defaultStages } from '../src/round-setup.js';
 import { PRIZES, PRIZE_CATEGORIES, getPrize, isTitle } from '../public/js/shared/prizes.js';
 import { ERR } from '../public/js/shared/protocol.js';
 import { es } from '../public/js/i18n/es.js';
@@ -7,31 +7,31 @@ import { PATTERNS, CATEGORIES } from '../public/js/shared/patterns.js';
 
 let room;
 beforeEach(() => {
-  room = { status: 'lobby', pattern: { id: 'any-line' }, prize: null };
+  room = { status: 'lobby', stages: defaultStages() };
 });
 
 describe('setPattern', () => {
   it('del catálogo y personalizada', () => {
     expect(setPattern(room, { id: 'tree' })).toEqual({ ok: true });
-    expect(room.pattern).toEqual({ id: 'tree' });
+    expect(room.stages[0].pattern).toEqual({ id: 'tree' });
     expect(setPattern(room, { id: 'custom', cells: [4, 0] })).toEqual({ ok: true });
-    expect(room.pattern).toEqual({ id: 'custom', cells: [0, 4] });
+    expect(room.stages[0].pattern).toEqual({ id: 'custom', cells: [0, 4] });
   });
 
   it('jugada rápida: las figuras de una letra la traen activada salvo fast: false', () => {
     expect(setPattern(room, { id: 'col-g' }).ok).toBe(true);
-    expect(room.pattern).toEqual({ id: 'col-g', fast: true });
+    expect(room.stages[0].pattern).toEqual({ id: 'col-g', fast: true });
     expect(setPattern(room, { id: 'col-g', fast: false }).ok).toBe(true);
-    expect(room.pattern).toEqual({ id: 'col-g', fast: false });
+    expect(room.stages[0].pattern).toEqual({ id: 'col-g', fast: false });
     expect(setPattern(room, { id: 'tree', fast: true })).toEqual({ ok: false, code: ERR.BAD_PATTERN });
     expect(setPattern(room, { id: 'any-col', fast: true })).toEqual({ ok: false, code: ERR.BAD_PATTERN });
-    expect(room.pattern).toEqual({ id: 'col-g', fast: false });
+    expect(room.stages[0].pattern).toEqual({ id: 'col-g', fast: false });
   });
 
   it('rechaza figuras desconocidas o personalizadas inválidas sin tocar la actual', () => {
     expect(setPattern(room, { id: 'pirata' })).toEqual({ ok: false, code: ERR.BAD_PATTERN });
     expect(setPattern(room, { id: 'custom', cells: [12] })).toEqual({ ok: false, code: ERR.BAD_PATTERN });
-    expect(room.pattern).toEqual({ id: 'any-line' });
+    expect(room.stages[0].pattern).toEqual({ id: 'any-line' });
   });
 
   it('solo entre rondas', () => {
@@ -44,16 +44,49 @@ describe('setPattern', () => {
   });
 });
 
+describe('etapas (premios intermedios)', () => {
+  it('añadir etapas propone cartón lleno sin premio; quitar quita las últimas', () => {
+    expect(setStageCount(room, 3)).toEqual({ ok: true });
+    expect(room.stages.map((s) => s.pattern.id)).toEqual(['any-line', 'full', 'full']);
+    expect(room.stages[2].prize).toBeNull();
+    setPattern(room, { stage: 1, id: 'x' });
+    setPrize(room, { stage: 2, id: 'title-hallaca' }, () => 0);
+    expect(room.stages[1].pattern).toEqual({ id: 'x' });
+    expect(room.stages[2].prize).toEqual({ kind: 'catalog', id: 'title-hallaca' });
+    expect(setStageCount(room, 2).ok).toBe(true);
+    expect(room.stages).toHaveLength(2);
+  });
+
+  it('límites y etapas inexistentes', () => {
+    expect(setStageCount(room, 0)).toEqual({ ok: false, code: ERR.BAD_STAGE });
+    expect(setStageCount(room, 4)).toEqual({ ok: false, code: ERR.BAD_STAGE });
+    expect(setPattern(room, { stage: 1, id: 'x' })).toEqual({ ok: false, code: ERR.BAD_STAGE });
+    expect(setPrize(room, { stage: 2, clear: true }, () => 0)).toEqual({ ok: false, code: ERR.BAD_STAGE });
+    room.status = 'playing';
+    expect(setStageCount(room, 2)).toEqual({ ok: false, code: ERR.ROUND_RUNNING });
+  });
+
+  it('con varias etapas no hay jugada rápida', () => {
+    setPattern(room, { id: 'col-g' });
+    expect(room.stages[0].pattern.fast).toBe(true);
+    setStageCount(room, 2);
+    expect(room.stages[0].pattern).toEqual({ id: 'col-g', fast: false });
+    expect(setPattern(room, { id: 'col-g', fast: true })).toEqual({ ok: false, code: ERR.BAD_PATTERN });
+    expect(setPattern(room, { id: 'col-b' }).ok).toBe(true);
+    expect(room.stages[0].pattern).toEqual({ id: 'col-b', fast: false });
+  });
+});
+
 describe('setPrize', () => {
   it('del catálogo, propio, sorpresa y quitar', () => {
     expect(setPrize(room, { id: 'feast-hallaca' }, () => 0)).toEqual({ ok: true });
-    expect(room.prize).toEqual({ kind: 'catalog', id: 'feast-hallaca' });
+    expect(room.stages[0].prize).toEqual({ kind: 'catalog', id: 'feast-hallaca' });
     expect(setPrize(room, { text: '  Un  beso de la abuela ' }, () => 0).ok).toBe(true);
-    expect(room.prize).toEqual({ kind: 'custom', text: 'Un beso de la abuela' });
+    expect(room.stages[0].prize).toEqual({ kind: 'custom', text: 'Un beso de la abuela' });
     expect(setPrize(room, { surprise: true }, () => 3).ok).toBe(true);
-    expect(room.prize).toEqual({ kind: 'catalog', id: PRIZES[3].id });
+    expect(room.stages[0].prize).toEqual({ kind: 'catalog', id: PRIZES[3].id });
     expect(setPrize(room, { clear: true }, () => 0).ok).toBe(true);
-    expect(room.prize).toBeNull();
+    expect(room.stages[0].prize).toBeNull();
   });
 
   it('se puede cambiar con la ronda en marcha', () => {

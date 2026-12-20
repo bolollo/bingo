@@ -13,9 +13,11 @@ import {
 } from './card-ops.js';
 import { DEFAULT_BALL_SECONDS, DEFAULT_MAX_CARDS, SPIN_MS } from '../public/js/shared/constants.js';
 import { cancelRound, catchUpAutoMark, drawBall, markCell, setAutoMark, startRound, undoBall } from './game-ops.js';
-import { ballPool } from '../public/js/shared/patterns.js';
-import { setPattern, setPrize } from './round-setup.js';
-import { DEFAULT_PATTERN_ID } from '../public/js/shared/patterns.js';
+import { ballPool, resolvePattern, winningCells } from '../public/js/shared/patterns.js';
+import { defaultStages, setPattern, setPrize, setStageCount } from './round-setup.js';
+import {
+  claimBingo, closeStage, dropPendingClaims, nextRound, pauseRound, resetRoom, resolveClaim, resumeRound, stageClaims,
+} from './claims.js';
 
 /**
  * @typedef {Object} RoomSettings
@@ -26,6 +28,7 @@ import { DEFAULT_PATTERN_ID } from '../public/js/shared/patterns.js';
  * @property {boolean} showHistoryToPlayers si los jugadores reciben el historial de bolas
  * @property {boolean} allowAutoMark        si los jugadores pueden activar el marcado automático
  * @property {boolean} showPrizeToPlayers   si los jugadores ven el premio antes de que haya ganador
+ * @property {boolean} disqualifyOnFalseBingo quien canta un bingo falso queda fuera de esa ronda
  */
 
 /**
@@ -42,8 +45,13 @@ import { DEFAULT_PATTERN_ID } from '../public/js/shared/patterns.js';
  * @property {number} round       número de ronda
  * @property {number[]} balls     bolas cantadas en orden (las que quedan se deducen; nunca se envían)
  * @property {number} lastDrawAt
- * @property {import('./round-setup.js').PatternRef} pattern figura de la ronda
- * @property {import('./round-setup.js').Prize} prize        premio de la ronda
+ * @property {import('./round-setup.js').Stage[]} stages  etapas de la ronda (figura y premio de cada una)
+ * @property {number} stageIndex          etapa en juego
+ * @property {import('./claims.js').Claim[]} claims  bingos cantados en esta ronda
+ * @property {string[]} disqualified      fuera de esta ronda por bingo falso
+ * @property {boolean} manualPause        la pausa la pidió el anfitrión
+ * @property {number} lockedBalls         bolas de etapas ya cerradas
+ * @property {import('./claims.js').HallEntry[]} hall  Salón de la Fama de la sesión
  */
 
 /**
@@ -65,6 +73,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   showHistoryToPlayers: false,
   allowAutoMark: false,
   showPrizeToPlayers: false,
+  disqualifyOnFalseBingo: false,
 });
 /** @type {import('./card-ops.js').CardCtx} */
 const CARD_CTX = { randInt: randomInt, newId: newCardId };
@@ -97,8 +106,21 @@ export class BingoRoom extends DurableObject {
         saved.round ??= 0;
         saved.balls ??= [];
         saved.lastDrawAt ??= 0;
-        saved.pattern ??= { id: DEFAULT_PATTERN_ID };
-        saved.prize ??= null;
+        // Fase 5 guardaba una sola figura y un premio; desde la Fase 6 son etapas.
+        if (!saved.stages) {
+          const old = /** @type {any} */ (saved);
+          saved.stages = defaultStages();
+          if (old.pattern) saved.stages[0].pattern = old.pattern;
+          if (old.prize !== undefined) saved.stages[0].prize = old.prize;
+          delete old.pattern;
+          delete old.prize;
+        }
+        saved.stageIndex ??= 0;
+        saved.claims ??= [];
+        saved.disqualified ??= [];
+        saved.manualPause ??= false;
+        saved.lockedBalls ??= 0;
+        saved.hall ??= [];
         for (const c of Object.values(saved.cards)) c.marks ??= [];
       }
       this.room = saved ?? null;
@@ -133,8 +155,13 @@ export class BingoRoom extends DurableObject {
         round: 0,
         balls: [],
         lastDrawAt: 0,
-        pattern: { id: DEFAULT_PATTERN_ID },
-        prize: null,
+        stages: defaultStages(),
+        stageIndex: 0,
+        claims: [],
+        disqualified: [],
+        manualPause: false,
+        lockedBalls: 0,
+        hall: [],
       };
       await this.save();
       return Response.json({ code }, { status: 201 });
@@ -212,9 +239,25 @@ export class BingoRoom extends DurableObject {
       case C2S.BALL_UNDO:
         return this.onUndo(ws);
       case C2S.PATTERN_SET:
-        return this.onRoundChange(ws, (room) => setPattern(room, /** @type {{ id: string, cells?: unknown }} */ (msg)));
+        return this.onRoundChange(ws, (room) => setPattern(room, /** @type {any} */ (msg)));
       case C2S.PRIZE_SET:
         return this.onRoundChange(ws, (room) => setPrize(room, /** @type {any} */ (msg), randomInt));
+      case C2S.STAGES_SET:
+        return this.onRoundChange(ws, (room) => setStageCount(room, /** @type {number} */ (msg.count)));
+      case C2S.ROUND_PAUSE:
+        return this.onRoundChange(ws, pauseRound);
+      case C2S.ROUND_RESUME:
+        return this.onRoundChange(ws, resumeRound);
+      case C2S.ROUND_NEXT:
+        return this.onRoundChange(ws, nextRound);
+      case C2S.ROOM_RESET:
+        return this.onRoundChange(ws, resetRoom);
+      case C2S.BINGO_CLAIM:
+        return this.onClaim(ws, info, /** @type {string} */ (msg.cardId));
+      case C2S.CLAIM_RESOLVE:
+        return this.onResolve(ws, /** @type {string} */ (msg.claimId), /** @type {boolean} */ (msg.valid));
+      case C2S.STAGE_CLOSE:
+        return this.onCloseStage(ws);
       case C2S.PLAYER_KICK:
         return this.onKick(ws, /** @type {{ playerId: string }} */ (msg));
       case C2S.HOST_PLAY:
@@ -284,12 +327,14 @@ export class BingoRoom extends DurableObject {
     const id = /** @type {string} */ (info.playerId);
     delete this.state().players[id];
     removePlayerCards(this.state(), id);
+    const claimsChanged = dropPendingClaims(this.state(), id);
     await this.save();
     for (const s of this.socketsOf(id)) {
       s.serializeAttachment(ANON);
       this.safeClose(s, CLOSE.LEFT, 'left');
     }
-    this.broadcastPlayers();
+    if (claimsChanged) this.broadcastState();
+    else this.broadcastPlayers();
   }
 
   // ───────────── Anfitrión ─────────────
@@ -325,13 +370,15 @@ export class BingoRoom extends DurableObject {
     if (target.isHost) return this.sendError(ws, ERR.FORBIDDEN); // para dejar de jugar: host.play
     delete room.players[target.id];
     removePlayerCards(room, target.id);
+    const claimsChanged = dropPendingClaims(room, target.id);
     await this.save();
     for (const s of this.socketsOf(target.id)) {
       s.serializeAttachment(ANON);
       this.sendError(s, ERR.KICKED, true);
       this.safeClose(s, CLOSE.KICKED, ERR.KICKED);
     }
-    this.broadcastPlayers();
+    if (claimsChanged) this.broadcastState();
+    else this.broadcastPlayers();
   }
 
   /**
@@ -352,7 +399,8 @@ export class BingoRoom extends DurableObject {
       room.hostPlayerId = r.player.id;
       room.settings.hostPlays = true;
     } else {
-      // TODO(Fase 3/6): con la ronda en curso, retirar también sus cartones de esa ronda (PLAN §3.8).
+      // Con la ronda en curso también se retiran sus cartones (el panel pide confirmación antes, PLAN §3.8).
+      // Sus bingos nunca quedan pendientes (los resuelve el servidor), así que no hay nada más que limpiar.
       if (room.hostPlayerId) {
         delete room.players[room.hostPlayerId];
         removePlayerCards(room, room.hostPlayerId);
@@ -405,7 +453,7 @@ export class BingoRoom extends DurableObject {
    */
   async onSettings(_ws, msg) {
     const room = this.state();
-    const keys = /** @type {const} */ (['maxCardsPerPlayer', 'ballDisplaySeconds', 'showHistoryToPlayers', 'allowAutoMark', 'showPrizeToPlayers']);
+    const keys = /** @type {const} */ (['maxCardsPerPlayer', 'ballDisplaySeconds', 'showHistoryToPlayers', 'allowAutoMark', 'showPrizeToPlayers', 'disqualifyOnFalseBingo']);
     const wasAuto = room.settings.allowAutoMark;
     for (const key of keys) {
       if (msg[key] !== undefined) /** @type {any} */ (room.settings)[key] = msg[key];
@@ -442,7 +490,7 @@ export class BingoRoom extends DurableObject {
   /** @param {WebSocket} ws */
   async onDraw(ws) {
     const room = this.state();
-    const r = drawBall(room, Date.now(), randomInt, ballPool(room.pattern));
+    const r = drawBall(room, Date.now(), randomInt, ballPool(room.stages[room.stageIndex].pattern));
     if (!r.ok) return this.sendError(ws, r.code);
     await this.save();
     // Todos reciben la bola a la vez y reproducen el mismo giro antes de verla.
@@ -486,6 +534,61 @@ export class BingoRoom extends DurableObject {
     await this.save();
     for (const s of this.socketsOf(owner)) this.send(s, { t: S2C.STATE, ...this.stateBody(this.infoOf(s).role ?? 'player', owner) });
     if (r.cardsChanged) this.sendCards(owner);
+  }
+
+  // ───────────── Bingo ─────────────
+
+  /**
+   * @param {WebSocket} ws
+   * @param {SocketInfo} info
+   * @param {string} cardId
+   */
+  async onClaim(ws, info, cardId) {
+    const room = this.state();
+    const owner = /** @type {string} */ (info.playerId);
+    const r = claimBingo(room, owner, cardId, newCardId, room.settings.disqualifyOnFalseBingo);
+    if (!r.ok) return this.sendError(ws, r.code, false, { cardId });
+    await this.save();
+    // Todos se enteran a la vez: "María cantó ¡BINGO!".
+    this.broadcast({ t: S2C.CLAIM_NEW, claim: publicClaim(r.claim) });
+    // El del anfitrión lo resuelve el servidor en el acto.
+    if (r.claim.auto) this.broadcast({ t: S2C.CLAIM_RESOLVED, claim: publicClaim(r.claim) });
+    this.broadcastState();
+  }
+
+  /**
+   * @param {WebSocket} ws
+   * @param {string} claimId
+   * @param {boolean} valid
+   */
+  async onResolve(ws, claimId, valid) {
+    const room = this.state();
+    const r = resolveClaim(room, claimId, valid, room.settings.disqualifyOnFalseBingo);
+    if (!r.ok) return this.sendError(ws, r.code);
+    await this.save();
+    this.broadcast({ t: S2C.CLAIM_RESOLVED, claim: publicClaim(r.claim) });
+    this.broadcastState();
+  }
+
+  /** @param {WebSocket} ws */
+  async onCloseStage(ws) {
+    const room = this.state();
+    const r = closeStage(room);
+    if (!r.ok) return this.sendError(ws, r.code);
+    await this.save();
+    const next = r.last ? null : room.stages[room.stageIndex];
+    this.broadcast({
+      t: S2C.STAGE_WON,
+      round: r.entry.round,
+      stage: r.entry.stage,
+      stages: r.entry.stages,
+      last: r.last,
+      winners: r.entry.winners.map(({ name, isHost }) => ({ name, isHost })),
+      pattern: r.entry.pattern,
+      prize: r.entry.prize, // ya hay ganador: el premio se revela a todos
+      next: next ? { pattern: next.pattern } : null,
+    });
+    this.broadcastState();
   }
 
   /** Envía un mensaje a todos los sockets identificados. @param {object} obj */
@@ -563,19 +666,49 @@ export class BingoRoom extends DurableObject {
           },
       cards: playerId ? publicCards(room, playerId) : [],
       prefs: { autoMark: Boolean(playerId && room.players[playerId]?.autoMark) },
-      // La figura la ven todos. El premio, solo el admin o si el admin lo permite: si no, al jugador
-      // solo le llega que hay un premio sorpresa (el texto no sale del servidor).
+      // Las figuras las ven todos. Cada premio, solo el admin, si el admin lo permite o si esa etapa
+      // ya tiene ganador: si no, al jugador solo le llega que hay un premio sorpresa (el texto no sale del servidor).
       setup: {
-        pattern: room.pattern,
-        prize: isAdmin || s.showPrizeToPlayers || !room.prize ? room.prize : { kind: 'hidden' },
+        stages: room.stages.map((st, i) => ({
+          pattern: st.pattern,
+          prize:
+            isAdmin || s.showPrizeToPlayers || !st.prize || i < room.stageIndex || room.status === 'round_over'
+              ? st.prize
+              : { kind: 'hidden' },
+        })),
+        current: room.stageIndex,
       },
+      // Bingos de la etapa en curso. El jugador solo ve quién cantó y cómo va; el admin, el cartón y el cálculo.
+      claims: isAdmin ? stageClaims(room).map((c) => this.adminClaim(c)) : stageClaims(room).map(publicClaim),
+      hall: room.hall.map((h) => ({ ...h, winners: h.winners.map(({ name, isHost }) => ({ name, isHost })) })),
       game: {
         count: room.balls.length,
         // Cuánto hace de la última bola (calculado aquí para no depender del reloj del cliente).
         last: lastBall ? { ball: lastBall, agoMs: Math.max(0, Date.now() - room.lastDrawAt) } : null,
         // El historial solo va al admin o si el admin lo permite.
         ...(isAdmin || s.showHistoryToPlayers ? { history: [...room.balls] } : {}),
+        disqualified: Boolean(playerId && room.disqualified.includes(playerId)),
+        manualPause: room.manualPause,
+        ...(isAdmin ? { lockedBalls: room.lockedBalls } : {}),
       },
+    };
+  }
+
+  /**
+   * Lo que ve el anfitrión de un bingo cantado: el cartón, el cálculo del servidor y las casillas ganadoras.
+   * @param {import('./claims.js').Claim} c
+   */
+  adminClaim(c) {
+    const room = this.state();
+    const pattern = resolvePattern(room.stages[c.stage].pattern);
+    return {
+      ...publicClaim(c),
+      cardId: c.cardId,
+      grid: c.grid,
+      ballCount: c.ballCount,
+      completedAt: c.completedAt,
+      currentCount: room.balls.length,
+      cells: pattern ? winningCells(pattern, c.grid, new Set(room.balls)) : null,
     };
   }
 
@@ -654,3 +787,20 @@ export class BingoRoom extends DurableObject {
     }
   }
 }
+
+/**
+ * Lo que todos pueden saber de un bingo cantado (sin el cartón).
+ * @param {import('./claims.js').Claim} c
+ */
+function publicClaim(c) {
+  return {
+    id: c.id,
+    playerId: c.playerId,
+    name: c.name,
+    isHost: c.isHost,
+    status: c.status,
+    auto: c.auto,
+    disqualified: Boolean(c.disqualified),
+  };
+}
+

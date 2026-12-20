@@ -13,6 +13,7 @@ export const C2S = Object.freeze({
   CARDS_REGENERATE: 'cards.regenerate',
   MARK: 'mark',
   PREFS: 'prefs',
+  BINGO_CLAIM: 'bingo.claim',
   // Admin
   PLAYER_KICK: 'player.kick',
   HOST_PLAY: 'host.play',
@@ -23,6 +24,13 @@ export const C2S = Object.freeze({
   BALL_UNDO: 'ball.undo',
   PATTERN_SET: 'pattern.set',
   PRIZE_SET: 'prize.set',
+  STAGES_SET: 'stages.set',
+  CLAIM_RESOLVE: 'claim.resolve',
+  STAGE_CLOSE: 'stage.close',
+  ROUND_PAUSE: 'round.pause',
+  ROUND_RESUME: 'round.resume',
+  ROUND_NEXT: 'round.next',
+  ROOM_RESET: 'room.reset',
 });
 
 /** Mensajes servidor → cliente. */
@@ -33,6 +41,9 @@ export const S2C = Object.freeze({
   CARDS: 'cards',
   BALL_DRAWN: 'ball.drawn',
   BALL_UNDONE: 'ball.undone',
+  CLAIM_NEW: 'claim.new',
+  CLAIM_RESOLVED: 'claim.resolved',
+  STAGE_WON: 'stage.won',
   ERROR: 'error',
 });
 
@@ -79,6 +90,18 @@ export const ERR = Object.freeze({
   BAD_PRIZE: 'bad_prize',
   PRIZE_TEXT_INVALID: 'prize_text_invalid',
   AUTO_MARK_OFF: 'auto_mark_off',
+  BAD_STAGE: 'bad_stage',
+  ROUND_PAUSED: 'round_paused',
+  ROUND_NOT_OVER: 'round_not_over',
+  CLAIM_EXISTS: 'claim_exists',
+  CLAIM_NOT_FOUND: 'claim_not_found',
+  CLAIM_NOT_PENDING: 'claim_not_pending',
+  CLAIM_AUTO: 'claim_auto',
+  CLAIMS_PENDING: 'claims_pending',
+  STAGE_WON: 'stage_won',
+  NO_WINNER: 'no_winner',
+  DISQUALIFIED: 'disqualified',
+  TOO_MANY_CLAIMS: 'too_many_claims',
 });
 
 /** Ping/pong de mantenimiento: texto plano, lo contesta el runtime sin despertar a la sala. */

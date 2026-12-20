@@ -36,8 +36,11 @@ function button(text, variant = '') {
  * @param {{ send: (msg: object) => void }} io
  */
 export function createCardsPanel(container, { send }) {
-  /** @type {{ cards: PublicCard[], maxCards: number, status: string, autoMark: boolean, allowAutoMark: boolean, pattern: { id: string, cells?: number[] } | null }} */
-  const data = { cards: [], maxCards: 4, status: 'lobby', autoMark: false, allowAutoMark: false, pattern: null };
+  /**
+   * @type {{ cards: PublicCard[], maxCards: number, status: string, autoMark: boolean, allowAutoMark: boolean,
+   *   pattern: { id: string, cells?: number[] } | null, bingo: 'open' | 'pending' | 'won' | 'disqualified' }}
+   */
+  const data = { cards: [], maxCards: 4, status: 'lobby', autoMark: false, allowAutoMark: false, pattern: null, bingo: 'open' };
   const isLocked = () => data.status !== 'lobby';
   const isPlaying = () => data.status === 'playing' || data.status === 'paused';
   /** Estado del editor. */
@@ -67,6 +70,26 @@ export function createCardsPanel(container, { send }) {
   autoLabel.append(autoInput, el('span', '', es.cards.autoMark));
   const autoHint = el('p', 'field__hint', es.cards.autoMarkHint);
   const emptyNote = el('p', 'note', es.cards.empty);
+
+  // ¡BINGO! (solo con la ronda en marcha). Siempre se elige el cartón: también sirve de confirmación,
+  // porque un toque sin querer pararía la partida de todos.
+  const bingoZone = el('div', 'bingo-zone');
+  const bingoBtn = button(es.bingo.button, 'btn--bingo btn--block');
+  bingoBtn.id = 'bingo-btn';
+  const bingoNote = el('p', 'note bingo-zone__note');
+  const chooser = el('div', 'bingo-chooser');
+  chooser.setAttribute('role', 'group');
+  chooser.setAttribute('aria-label', es.bingo.chooseTitle);
+  const chooserCards = el('div', 'row');
+  const chooserCancel = button(es.bingo.cancel, 'btn--ghost');
+  chooser.append(el('p', 'bingo-chooser__title', es.bingo.chooseTitle), el('p', 'field__hint', es.bingo.chooseHint), chooserCards, chooserCancel);
+  chooser.hidden = true;
+  bingoZone.append(bingoBtn, chooser, bingoNote);
+  bingoBtn.addEventListener('click', () => {
+    chooser.hidden = !chooser.hidden;
+    if (!chooser.hidden) /** @type {HTMLElement | null} */ (chooserCards.firstElementChild)?.focus();
+  });
+  chooserCancel.addEventListener('click', () => (chooser.hidden = true));
   const carousel = el('div', 'carousel');
   carousel.setAttribute('role', 'list');
   const error = el('p', 'form__error');
@@ -103,7 +126,7 @@ export function createCardsPanel(container, { send }) {
   edActions.append(saveBtn, clearAllBtn, cancelBtn);
   editor.append(edTitle, edHint, edCard, picker, edError, edActions);
 
-  root.append(head, autoLabel, autoHint, lockedNote, emptyNote, carousel, error, addZone, editor);
+  root.append(head, bingoZone, autoLabel, autoHint, lockedNote, emptyNote, carousel, error, addZone, editor);
   container.replaceChildren(root);
 
   // ── Pintado ──
@@ -114,9 +137,10 @@ export function createCardsPanel(container, { send }) {
     const room = Math.max(0, data.maxCards - n);
     count.textContent = es.cards.count(n, data.maxCards);
     lockedNote.hidden = !locked;
-    lockedNote.textContent = n > 0 ? es.cards.locked : es.cards.lockedNoCards;
+    lockedNote.textContent = data.status === 'round_over' ? es.cards.lockedOver : n > 0 ? es.cards.locked : es.cards.lockedNoCards;
     emptyNote.hidden = n > 0 || locked;
     autoInput.checked = data.autoMark;
+    renderBingo(playing, n);
     // El interruptor solo aparece si el anfitrión permite el marcado automático.
     autoLabel.hidden = !data.allowAutoMark;
     autoHint.hidden = !data.allowAutoMark;
@@ -142,7 +166,9 @@ export function createCardsPanel(container, { send }) {
                     send({ t: C2S.MARK, cardId: card.id, row, col, on });
                   },
                 }
-              : {}),
+              : data.status === 'round_over'
+                ? { marks: card.marks ?? [] } // la ronda terminó: las marcas se ven, pero ya no se tocan
+                : {}),
           })
         );
         const cap = el('figcaption', 'carousel__caption');
@@ -181,6 +207,28 @@ export function createCardsPanel(container, { send }) {
     if (ed.open && (locked || room === 0)) closeEditor();
     editor.hidden = !ed.open;
     if (ed.open) renderEditor();
+  }
+
+  /** @param {boolean} playing @param {number} n */
+  function renderBingo(playing, n) {
+    bingoZone.hidden = !playing || n === 0;
+    const open = data.bingo === 'open';
+    bingoBtn.disabled = !open;
+    if (!open) chooser.hidden = true;
+    bingoNote.hidden = open;
+    bingoNote.textContent =
+      data.bingo === 'pending' ? es.bingo.sent : data.bingo === 'won' ? es.bingo.alreadyWon : data.bingo === 'disqualified' ? es.bingo.disqualified : '';
+    chooserCards.replaceChildren(
+      ...data.cards.map((card, i) => {
+        const b = button(es.cards.cardLabel(i + 1), 'btn--primary');
+        b.addEventListener('click', () => {
+          chooser.hidden = true;
+          error.textContent = '';
+          send({ t: C2S.BINGO_CLAIM, cardId: card.id });
+        });
+        return b;
+      })
+    );
   }
 
   function renderEditor() {
@@ -320,7 +368,7 @@ export function createCardsPanel(container, { send }) {
 
   return {
     /**
-     * @param {{ cards?: PublicCard[], maxCards?: number, status?: string, autoMark?: boolean, allowAutoMark?: boolean, pattern?: { id: string, cells?: number[] } }} next
+     * @param {{ cards?: PublicCard[], maxCards?: number, status?: string, autoMark?: boolean, allowAutoMark?: boolean, bingo?: 'open' | 'pending' | 'won' | 'disqualified', pattern?: { id: string, cells?: number[] } }} next
      */
     update(next) {
       const cardsChanged = next.cards !== undefined;

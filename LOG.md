@@ -5,11 +5,11 @@
 
 ## Estado actual (actualizar siempre)
 
-- **Fase en curso:** Fase 5 terminada, pendiente de aprobación del usuario
-- **Último paso completado:** Figuras y premios (Fase 5) + ajustes del usuario (marcado automático, premio sorpresa, jugada rápida)
-- **Siguiente paso:** Fase 6 — Cantar bingo, validación y ganadores (tras la aprobación)
+- **Fase en curso:** Fase 6 terminada, pendiente de aprobación del usuario
+- **Último paso completado:** Cantar bingo, validación, ganadores y premios intermedios por etapas (Fase 6)
+- **Siguiente paso:** Fase 7 — Tema navideño venezolano, sonido y vista de proyección (tras la aprobación)
 - **¿Funciona `npm run dev`?** Sí
-- **Problemas conocidos:** ninguno
+- **Problemas conocidos:** `src/room.js` ronda las 800 líneas (ver entrada de la Fase 6)
 
 ## Plantilla de entrada
 
@@ -498,4 +498,90 @@
 
 **Siguiente paso recomendado:**
 - Tras la aprobación del usuario, empezar la **Fase 6**.
+
+## [2026-12-20] Fase 6 — Cantar bingo, validación, ganadores y premios intermedios
+**Agente/herramienta:** Claude Code (Claude Opus 5.5)
+
+**Qué se hizo:**
+- `src/claims.js` (funciones puras): `claimBingo`, `resolveClaim`, `closeStage`, `pauseRound`, `resumeRound`, `nextRound`, `resetRoom`, `dropPendingClaims`.
+  - Al cantar, la partida se pausa y el servidor calcula con las bolas cantadas si el cartón está completo y con qué bola (`completedAt`).
+  - Cola por orden de llegada. Empates: todos los válidos ganan y comparten premio.
+  - Si todos los bingos son falsos, la partida sigue sola, salvo que la pausa la pidiera el anfitrión.
+  - Descalificación opcional por bingo falso (ajuste `disqualifyOnFalseBingo`, apagado por defecto).
+- **Bingo del anfitrión:** lo resuelve el servidor en el acto y se anuncia a todos. El panel no puede cambiarlo (`claim_auto`). Si es falso, la partida ni se para.
+- **Premios intermedios por etapas** (pedido por el usuario): `stages.set` (1-3).
+  - Cada etapa tiene su figura y su premio (`pattern.set` / `prize.set` con `stage`).
+  - Al anunciar el ganador de una etapa se sigue con las mismas bolas en la siguiente. Las bolas de una etapa cerrada no se pueden deshacer.
+  - Con varias etapas no hay jugada rápida.
+  - El premio oculto de cada etapa se revela al anunciar su ganador.
+- **Salón de la Fama** de la sesión: ronda, etapa, figura, ganadores y premio (máx. 100 entradas). "Reiniciar sala" lo vacía.
+- `patterns.js`: `winningCells` (las casillas con las que se completó, para el panel).
+- Mensajes nuevos:
+  - cliente → servidor: `bingo.claim`, `claim.resolve`, `stage.close`, `round.pause`, `round.resume`, `round.next`, `room.reset`, `stages.set`;
+  - servidor → cliente: `claim.new`, `claim.resolved`, `stage.won`;
+  - el `state` trae además `setup.stages/current`, `claims` y `hall`.
+- Interfaz del jugador (y del anfitrión cuando juega):
+  - botón grande **"¡BINGO!"** que siempre pide elegir el cartón; sirve de confirmación para que un toque sin querer no pare la partida;
+  - avisos para todos ("🔔 ¡María cantó BINGO! Verificando…", "✅ válido", "❌ falso, ¡seguimos!");
+  - anuncio de ganador con confeti (sin confeti con movimiento reducido) y "¡GANASTE!" para quien gana;
+  - estado "Partida en pausa: verificando el bingo de…";
+  - caja "Esta ronda" con la lista de etapas;
+  - Salón de la Fama.
+- Panel del anfitrión:
+  - "Bingos cantados": cartón con los números cantados marcados y las casillas ganadoras resaltadas, y "✔ Completo desde la bola #X (ahora vamos por la #Y)" o "✘ NO está completo";
+  - aviso si se cantó tarde;
+  - botones Válido / Falso y "🎉 Anunciar ganador";
+  - Pausar / Reanudar, "Nueva ronda" al terminar y "Reiniciar sala" en ajustes;
+  - número de etapas y un editor por etapa;
+  - "Sacar bolita" bloqueado en pausa;
+  - dejar de jugar con la ronda en marcha pide confirmación (resuelve el TODO de la Fase 3).
+- Al terminar la ronda, las marcas siguen visibles en el cartón (sin poder tocarlas).
+
+**Archivos creados/modificados:**
+- Nuevos:
+  - servidor y tests: `src/claims.js`, `test/claims.test.js`;
+  - interfaz: `public/js/admin/claims-view.js`, `public/js/ui/announce.js`, `public/js/ui/confetti.js`, `public/js/ui/game-events.js`, `public/js/ui/hall.js`.
+- Modificados:
+  - servidor: `src/room.js` (con migración de salas guardadas en formato de la Fase 5), `src/round-setup.js`, `src/game-ops.js`, `src/permissions.js`;
+  - compartido: `public/js/shared/protocol.js`, `validate.js`, `patterns.js`, `constants.js` (`MAX_STAGES`);
+  - componentes: `public/js/ui/cards-panel.js`, `pattern-view.js`;
+  - panel: `public/js/admin/setup-box.js`, `public/js/admin/main.js`;
+  - jugador: `public/js/player/main.js`;
+  - HTML: `public/index.html`, `public/admin.html`;
+  - textos y estilos: `public/js/i18n/es.js`, `public/css/base.css`;
+  - tests: `test/round-setup.test.js`, `test/patterns.test.js`, `test/validate.test.js`, `test/permissions.test.js`;
+  - documentación: `AGENT.md` (§4, §5, §10), `PLAN.md`.
+
+**Decisiones tomadas (y por qué):**
+- **Cerrar la etapa es un paso explícito del anfitrión** ("Anunciar ganador"), no automático al validar. Así, quien cante justo después con la misma bola entra en el empate, y el anfitrión decide cuándo anunciarlo en la videollamada.
+- **Una reclamación pendiente por jugador** y tope de 300 por ronda, para que nadie pueda bloquear la partida a base de bingos.
+- **El anfitrión puede dar por válido un bingo que el servidor ve incompleto** (y al revés): el plan dice que decide él. El panel le muestra el cálculo del servidor bien visible.
+- **Con un bingo pendiente o un ganador sin anunciar no se puede deshacer ni reanudar:** cambiaría la validez de lo que se está revisando.
+- Si quien cantó sale o es expulsado, su bingo pendiente desaparece y, si era el único, la partida sigue.
+- Las etapas solo se cambian entre rondas (igual que las figuras); los premios, cuando sea.
+- **`src/room.js` tiene ~800 líneas.** Funciona y la lógica está en módulos puros, pero conviene partirlo por responsabilidades (jugadores, cartones, partida, bingo). Lo propongo para la Fase 8 (robustez), para no mezclarlo con cambios visibles.
+
+**Cómo probarlo en local:**
+1. `npm test` → 213 tests en verde. Recargar panel y jugadores (mejor 2-3 jugadores: móvil + ventanas privadas).
+2. Panel → "Figura y premio": poner **2 etapas**, Etapa 1 "Cualquier línea" con un premio, Etapa 2 "Cartón lleno" con otro. El jugador ve la lista de etapas y los premios como 🎁 sorpresa.
+3. (Opcional) Ajustes → "Quien cante un bingo falso queda fuera de esa ronda".
+4. Empezar ronda, sacar un par de bolas. Un jugador pulsa **¡BINGO!**, elige cartón → todos ven "🔔 ¡… cantó BINGO!", la partida se pausa y "Sacar bolita" se bloquea.
+5. Panel: aparece el cartón con "✘ NO está completo" → **Falso**. Todos ven "❌ … era falso. ¡Seguimos!" y la partida sigue sola.
+6. Seguir sacando hasta que alguien tenga línea y cante. El panel muestra "✔ Completo desde la bola #X" con la línea resaltada → **Válido** → **🎉 Anunciar ganador y seguir a la siguiente etapa**: confeti, ganador, premio revelado, y se sigue a cartón lleno con las mismas bolas. Aparece en el Salón de la Fama.
+7. **Empate:** que dos jugadores canten seguidos y validar los dos → el anuncio dice "¡Empate!…".
+8. **Anfitrión que juega:** activar "Jugar yo también", pedir cartón antes de empezar y cantar bingo desde "Mis cartones": se resuelve solo y se anuncia a todos.
+9. Terminar la última etapa → "Fin de la ronda" → **Nueva ronda** (sala de espera, cartones desbloqueados, premios ocultos otra vez). **Pausar / Reanudar** y **Reiniciar sala** (vacía el Salón de la Fama).
+10. Recargar el jugador o el panel en mitad de una verificación: se recupera el estado (pausa, bingos, Salón de la Fama).
+
+**Resultado de tests:** pasan (12 archivos, 213 tests). Incluyen reclamaciones concurrentes, empates, el anfitrión, etapas, pausas y estados de sala. Además:
+- 28 + 5 comprobaciones de extremo a extremo contra `wrangler dev`: ronda completa con 3 jugadores, bingo falso con descalificación, línea válida, etapas, pausa, salida con bingo pendiente, cartón lleno, nueva ronda, reinicio, empate y bingo del anfitrión;
+- migración de una sala guardada en formato de la Fase 5;
+- prueba de interfaz en Chrome sin pantalla (móvil y escritorio): selector de cartón, avisos, panel de validación con casillas resaltadas, anuncio con confeti, Salón de la Fama y nueva ronda. Sin errores de consola.
+
+**Pendiente / problemas conocidos:**
+- Partir `src/room.js` (Fase 8).
+- Sonidos (Fase 7). El diseño de los avisos y el confeti es funcional; el pulido visual es de la Fase 7.
+
+**Siguiente paso recomendado:**
+- Tras la aprobación del usuario, empezar la **Fase 7**: tema navideño venezolano, sonido y vista de proyección.
 
