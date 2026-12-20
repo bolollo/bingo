@@ -77,6 +77,13 @@ export const es = Object.freeze({
     saving: 'Guardando…',
   },
 
+  display: {
+    title: '🔍 Letra más grande y contraste',
+    size: 'Letra',
+    sizes: { normal: 'Letra normal', large: 'Letra grande', xl: 'Letra extra grande' },
+    contrast: 'Alto contraste',
+  },
+
   game: {
     statusLobby: 'Calentando el cuatro… Esperando a que el anfitrión arranque la partida.',
     statusPlaying: (/** @type {number} */ round, /** @type {number} */ count) =>
@@ -248,6 +255,7 @@ export const es = Object.freeze({
 
   /** Mensaje para cada código de error del servidor (ver shared/protocol.js). */
   errors: {
+    offline: 'Sin conexión: no se envió. Espera a que vuelva la señal e inténtalo otra vez.',
     bad_message: 'El servidor no entendió el mensaje.',
     message_too_large: 'Mensaje demasiado grande.',
     unknown_type: 'Acción desconocida.',
@@ -298,6 +306,7 @@ export const es = Object.freeze({
     no_winner: 'Todavía no hay ningún bingo válido.',
     disqualified: 'Quedaste fuera de esta ronda por un bingo falso.',
     too_many_claims: 'Demasiados bingos cantados en esta ronda.',
+    rate_limited: 'Vas muy rápido: espera un momentico e inténtalo otra vez.',
     generic: 'Algo salió mal. Inténtalo de nuevo.',
   },
 

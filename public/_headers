@@ -1,0 +1,8 @@
+# Cabeceras de seguridad para las páginas y archivos estáticos (Workers static assets lee este archivo; no se sirve).
+# CSP: solo recursos del propio sitio; WebSocket hacia ws:/wss: (el cliente siempre conecta a su mismo host).
+# frame-ancestors 'none': nadie puede meter el panel del anfitrión en un iframe ajeno (clickjacking).
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), screen-wake-lock=(self)

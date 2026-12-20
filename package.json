@@ -11,6 +11,7 @@
     "dev": "wrangler dev",
     "test": "vitest run",
     "test:watch": "vitest",
+    "simulate": "node scripts/simulate.js",
     "deploy": "wrangler deploy"
   },
   "license": "MIT",

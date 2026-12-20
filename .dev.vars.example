@@ -5,3 +5,5 @@ ADMIN_PASS=cambia-esta-clave
 # Cadena larga y aleatoria, p. ej.: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 # Mínimo 32 caracteres. Cambiarla invalida todas las sesiones de admin abiertas.
 SESSION_SECRET=cambia-esto-por-una-cadena-larga-y-aleatoria
+# Opcional: minutos sin actividad tras los que se borra una sala (por defecto 1440 = 24 h). Útil para probar la limpieza.
+# ROOM_IDLE_MINUTES=1440

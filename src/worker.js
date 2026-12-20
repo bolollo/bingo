@@ -52,9 +52,27 @@ function sameOrigin(request, url) {
  */
 async function readSmallJson(request, maxBytes) {
   const len = Number(request.headers.get('Content-Length') ?? '0');
-  if (len > maxBytes) return null;
-  const buf = await request.arrayBuffer();
-  if (buf.byteLength > maxBytes) return null;
+  if (len > maxBytes || !request.body) return null;
+  // Se lee por trozos y se corta al pasarse: sin Content-Length (envío por trozos) no se carga entero en memoria.
+  const reader = request.body.getReader();
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const buf = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    buf.set(c, at);
+    at += c.byteLength;
+  }
   try {
     return JSON.parse(new TextDecoder().decode(buf));
   } catch {

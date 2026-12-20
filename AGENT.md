@@ -52,7 +52,10 @@ bingo/
 │  ├─ worker.js              # entrada: /api/*, /ws, assets
 │  ├─ auth.js                # login admin (tiempo constante) y tokens firmados (HMAC)
 │  ├─ permissions.js         # quién puede enviar cada mensaje (función pura, con tests)
-│  ├─ room.js                # clase Durable Object BingoRoom (orquesta: estado, permisos, difusión)
+│  ├─ room.js                # clase Durable Object BingoRoom (orquesta: estado, permisos, difusión, alarma de limpieza)
+│  ├─ room-state.js          # forma del estado, valores por defecto, migración de guardados y caducidad (puras, con tests)
+│  ├─ room-view.js           # qué ve cada rol del estado: lo que nunca sale del servidor (puras, con tests)
+│  ├─ rate-limit.js          # límite de mensajes por socket (cubeta de fichas, pura, con tests)
 │  ├─ players.js             # registro de jugadores (funciones puras, con tests)
 │  ├─ card-ops.js            # cartones de la sala: límite, bloqueo, duplicados (puras, con tests)
 │  ├─ game-ops.js            # ronda, sorteo, deshacer, marcado y marcado automático (puras, con tests)
@@ -61,6 +64,7 @@ bingo/
 │  ├─ random.js              # aleatoriedad segura (crypto.getRandomValues, sin sesgo)
 │  └─ protocol.js            # reexporta public/js/shared/protocol.js
 ├─ public/                   # todo lo que se sirve al navegador
+│  ├─ _headers              # cabeceras de seguridad de los estáticos (CSP, sin iframes, nosniff)
 │  ├─ index.html             # jugadores
 │  ├─ admin.html             # anfitrión (el navegador lo sirve también en /admin)
 │  ├─ css/                  # theme.css (variables y fuentes), base.css (componentes y decoración), tv.css
@@ -79,6 +83,8 @@ bingo/
 │  │  ├─ ui/game-events.js   # mensajes de bingo del servidor → avisos y textos de estado (jugador y anfitrión)
 │  │  ├─ ui/hall.js          # Salón de la Fama
 │  │  ├─ ui/voice.js         # voz sintética opcional (speechSynthesis)
+│  │  ├─ ui/display-prefs.js # letra normal/grande/extra grande y alto contraste (por dispositivo) · css/a11y.css
+│  │  ├─ ui/wake-lock.js     # pantalla encendida mientras se está en la sala (Screen Wake Lock)
 │  │  ├─ ui/sound.js         # sonidos sintetizados (Web Audio), interruptor general y audios propios vía audio/sounds.json
 │  │  ├─ tv/main.js          # vista /tv para compartir pantalla (sesión del anfitrión, solo muestra lo que ven los jugadores)
 │  │  ├─ player/  admin/     # pantallas
@@ -89,7 +95,7 @@ bingo/
 │  ├─ audio/sounds.json     # audios propios opcionales: nombre de archivo de public/audio/ por sonido, o null
 │  ├─ fonts/                # Nunito y Pacifico (OFL, recortadas a latín), con sus licencias
 ├─ test/                     # vitest
-└─ scripts/simulate.js       # bots por WebSocket
+└─ scripts/simulate.js       # partida simulada con 1-100 bots por WebSocket (Node 22+, sin dependencias)
 ```
 
 El Worker importa desde `../public/js/shared/...` con rutas relativas (Wrangler lo empaqueta). Así hay una sola implementación de las reglas.
@@ -117,7 +123,9 @@ El Worker importa desde `../public/js/shared/...` con rutas relativas (Wrangler 
 - Validar y limitar el tamaño de **cada** mensaje entrante (tipo conocido, campos esperados, longitudes máximas, rangos). Los nombres: 1-24 caracteres, sin HTML (escapar siempre al renderizar; usar `textContent`, nunca `innerHTML` con datos de usuario).
 - Una sala solo existe si el admin la creó. Los jugadores no pueden crear salas.
 - El socket del anfitrión solo puede enviar mensajes de **jugador** si `hostPlays` está activo, y nunca puede resolver sus propias reclamaciones de bingo. El resto de sockets de jugador siguen sin poder enviar mensajes de admin.
-- Limpieza de salas viejas con una alarma del Durable Object (p. ej. tras 24 h sin actividad) para no acumular almacenamiento.
+- Limpieza de salas viejas con una alarma del Durable Object (24 h sin actividad; `ROOM_IDLE_MINUTES` para probar) para no acumular almacenamiento. Al borrarla, los sockets abiertos reciben `room_not_found` (4004).
+- Límite de mensajes por socket (ráfaga de 30, 10 por segundo sostenidos): el exceso se descarta y se avisa una vez con `rate_limited`.
+- Cabeceras de seguridad en `public/_headers` (CSP solo del propio sitio, `frame-ancestors 'none'`). Nada de estilos ni scripts en línea en el HTML.
 
 ## 7. Cómo trabajar (obligatorio)
 
@@ -132,7 +140,7 @@ El Worker importa desde `../public/js/shared/...` con rutas relativas (Wrangler 
    - [ ] Añadiste una entrada nueva al **final** de `LOG.md` (formato en ese archivo).
    - [ ] Le diste al usuario los pasos exactos para probar y qué mirar.
    - [ ] (Si hay git) hiciste commit: `fase N: descripción corta`.
-5. **Dependencias**: pocas y justificadas. Pide confirmación antes de añadir una. Previstas: `wrangler`, `vitest`, `ws` (solo para el script de simulación).
+5. **Dependencias**: pocas y justificadas. Pide confirmación antes de añadir una. Previstas: `wrangler`, `vitest`. (`ws` ya no hace falta: la simulación usa el WebSocket incluido en Node 22.)
 6. **Nunca** subas secretos, ni los pegues en logs, ni los dejes en archivos versionados.
 7. Si descubres que algo del plan es mala idea o está desactualizado, **dilo y actualiza `PLAN.md`** (con una nota en `LOG.md`), no lo ignores en silencio.
 
@@ -153,7 +161,7 @@ npm install
 npm run dev        # wrangler dev (local). Por defecto http://localhost:8787
 npm test           # vitest run (una vez)
 npm run test:watch # vitest en modo observación
-npm run simulate   # bots de prueba (a partir de la fase 8)
+npm run simulate   # partida simulada: -- --bots 100 --etapas 2 --url http://localhost:8787 (Node 22+)
 npm run deploy     # wrangler deploy (solo fase 9)
 ```
 
@@ -166,7 +174,7 @@ Definido en la Fase 1 y ampliado en las Fases 2, 3, 4, 5 y 6. Constantes en `pub
 
 **Conexión:** `GET /ws?sala=CODIGO` (código de 4 consonantes, alfabeto `BCDFGHJKMNPRSTVWXZ`). El Worker rechaza con HTTP 400 un código mal formado y con 403 un `Origin` de otro sitio (sin `Origin`, como en los bots de prueba, se permite). Si la sala no existe, el socket se abre solo para enviar `error room_not_found` y se cierra con 4004.
 
-**Mantenimiento:** el cliente envía el texto plano `ping` cada 20 s y el runtime responde `pong` sin despertar al Durable Object. Si el cliente no recibe nada en 50 s, reconecta.
+**Mantenimiento:** el cliente envía el texto plano `ping` cada 20 s y el runtime responde `pong` sin despertar al Durable Object. Si el cliente no recibe nada en 50 s, reconecta. Al volver a la pestaña o recuperar la red tras más de 15 s sin noticias, envía un `ping` y, si no llega respuesta en 4 s, abandona esa conexión y reconecta en el acto (típico al desbloquear el móvil). Lo que se intenta enviar sin conexión **no se guarda para después** (un "¡BINGO!" tardío sería peor): la interfaz avisa "Sin conexión" (`errors.offline`, solo del cliente).
 
 **Formato:** JSON `{ t: "tipo", ...datos }`, máximo 2048 caracteres. Campos desconocidos → `bad_message`. Tipos desconocidos → `unknown_type`.
 
@@ -232,7 +240,7 @@ Un segundo `hello` en un socket ya identificado → `already_joined` (un jugador
 | `stage.won` | `round`, `stage`, `stages`, `last`, `winners: [{name, isHost}]`, `pattern`, `prize` (revelado), `next: {pattern} \| null` | A todos, al anunciar ganador. |
 | `error` | `code`, `fatal?` | Al socket que causó el error. Los textos de cada `code` están en `i18n/es.js` → `errors`. |
 
-**Códigos de error:** `bad_message`, `message_too_large`, `unknown_type`, `room_not_found`, `room_full`, `name_empty`, `name_too_long`, `name_invalid`, `name_taken`, `unknown_player`, `not_joined`, `already_joined`, `session_replaced`, `forbidden`, `host_not_playing`, `auth_failed`, `auth_expired`, `kicked`, `player_not_found`, `card_limit`, `cards_locked`, `card_not_found`, `card_shape`, `card_center`, `card_out_of_range`, `card_repeated`, `card_incomplete`, `card_duplicate`, `round_running`, `round_not_running`, `too_soon`, `no_balls_left`, `nothing_to_undo`, `not_called`, `bad_pattern`, `bad_prize`, `prize_text_invalid`, `auto_mark_off`, `bad_stage`, `round_paused`, `round_not_over`, `claim_exists`, `claim_not_found`, `claim_not_pending`, `claim_auto`, `claims_pending`, `stage_won`, `no_winner`, `disqualified`, `too_many_claims`.
+**Códigos de error:** `bad_message`, `message_too_large`, `unknown_type`, `room_not_found`, `room_full`, `name_empty`, `name_too_long`, `name_invalid`, `name_taken`, `unknown_player`, `not_joined`, `already_joined`, `session_replaced`, `forbidden`, `host_not_playing`, `auth_failed`, `auth_expired`, `kicked`, `player_not_found`, `card_limit`, `cards_locked`, `card_not_found`, `card_shape`, `card_center`, `card_out_of_range`, `card_repeated`, `card_incomplete`, `card_duplicate`, `round_running`, `round_not_running`, `too_soon`, `no_balls_left`, `nothing_to_undo`, `not_called`, `bad_pattern`, `bad_prize`, `prize_text_invalid`, `auto_mark_off`, `bad_stage`, `round_paused`, `round_not_over`, `claim_exists`, `claim_not_found`, `claim_not_pending`, `claim_auto`, `claims_pending`, `stage_won`, `no_winner`, `disqualified`, `too_many_claims`, `rate_limited` (más de 30 mensajes seguidos o más de 10 por segundo sostenidos; se avisa una vez por racha y lo demás se descarta).
 
 **Códigos de cierre propios** (el cliente no reintenta con ellos): `4000` salió de la sala · `4001` sesión sustituida por otra pestaña o dispositivo · `4002` expulsado · `4004` sala inexistente · `4005` sesión de admin inválida o caducada.
 

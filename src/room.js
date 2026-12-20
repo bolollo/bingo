@@ -11,48 +11,19 @@ import { newCardId, newPlayerId, newPlayerToken, randomInt } from './random.js';
 import {
   addManualCard, addMixedCard, addRandomCards, cardCounts, publicCards, regenerateCard, removeCard, removePlayerCards,
 } from './card-ops.js';
-import { DEFAULT_BALL_SECONDS, DEFAULT_MAX_CARDS, SPIN_MS } from '../public/js/shared/constants.js';
+import { SPIN_MS } from '../public/js/shared/constants.js';
 import { cancelRound, catchUpAutoMark, drawBall, markCell, setAutoMark, startRound, undoBall } from './game-ops.js';
-import { ballPool, resolvePattern, winningCells } from '../public/js/shared/patterns.js';
-import { defaultStages, setPattern, setPrize, setStageCount } from './round-setup.js';
+import { ballPool } from '../public/js/shared/patterns.js';
+import { setPattern, setPrize, setStageCount } from './round-setup.js';
 import {
-  claimBingo, closeStage, dropPendingClaims, nextRound, pauseRound, resetRoom, resolveClaim, resumeRound, stageClaims,
+  claimBingo, closeStage, dropPendingClaims, nextRound, pauseRound, resetRoom, resolveClaim, resumeRound,
 } from './claims.js';
+import { checkIdle, idleMsFrom, migrateRoom, newRoomState } from './room-state.js';
+import { publicClaim, stateBody } from './room-view.js';
+import { newBucket, takeToken } from './rate-limit.js';
 
-/**
- * @typedef {Object} RoomSettings
- * @property {number} maxPlayers
- * @property {boolean} hostPlays
- * @property {number} maxCardsPerPlayer
- * @property {number} ballDisplaySeconds    segundos que se ve la bola grande
- * @property {boolean} showHistoryToPlayers si los jugadores reciben el historial de bolas
- * @property {boolean} allowAutoMark        si los jugadores pueden activar el marcado automático
- * @property {boolean} showPrizeToPlayers   si los jugadores ven el premio antes de que haya ganador
- * @property {boolean} disqualifyOnFalseBingo quien canta un bingo falso queda fuera de esa ronda
- */
-
-/**
- * @typedef {Object} RoomState
- * @property {string} code
- * @property {number} createdAt
- * @property {number} lastActivity
- * @property {'lobby' | 'playing' | 'paused' | 'round_over'} status
- * @property {RoomSettings} settings
- * @property {string | null} hostPlayerId registro de jugador del anfitrión cuando juega
- * @property {import('./players.js').Players} players
- * @property {Record<string, import('./card-ops.js').CardRecord>} cards
- * @property {number} cardSeq
- * @property {number} round       número de ronda
- * @property {number[]} balls     bolas cantadas en orden (las que quedan se deducen; nunca se envían)
- * @property {number} lastDrawAt
- * @property {import('./round-setup.js').Stage[]} stages  etapas de la ronda (figura y premio de cada una)
- * @property {number} stageIndex          etapa en juego
- * @property {import('./claims.js').Claim[]} claims  bingos cantados en esta ronda
- * @property {string[]} disqualified      fuera de esta ronda por bingo falso
- * @property {boolean} manualPause        la pausa la pidió el anfitrión
- * @property {number} lockedBalls         bolas de etapas ya cerradas
- * @property {import('./claims.js').HallEntry[]} hall  Salón de la Fama de la sesión
- */
+/** @typedef {import('./room-state.js').RoomState} RoomState */
+/** @typedef {import('./room-state.js').RoomSettings} RoomSettings */
 
 /**
  * Lo que guarda cada socket (sobrevive a la hibernación).
@@ -62,19 +33,9 @@ import {
  * @property {number} [exp]                    caducidad del token de admin
  */
 
-/** @typedef {{ SESSION_SECRET?: string }} RoomEnv */
+/** @typedef {{ SESSION_SECRET?: string, ROOM_IDLE_MINUTES?: string }} RoomEnv */
 
 const STORAGE_KEY = 'room';
-const DEFAULT_SETTINGS = Object.freeze({
-  maxPlayers: 100,
-  hostPlays: false,
-  maxCardsPerPlayer: DEFAULT_MAX_CARDS,
-  ballDisplaySeconds: DEFAULT_BALL_SECONDS,
-  showHistoryToPlayers: false,
-  allowAutoMark: false,
-  showPrizeToPlayers: false,
-  disqualifyOnFalseBingo: false,
-});
 /** @type {import('./card-ops.js').CardCtx} */
 const CARD_CTX = { randInt: randomInt, newId: newCardId };
 /** @type {SocketInfo} */
@@ -93,37 +54,21 @@ export class BingoRoom extends DurableObject {
     this.room = null;
     // El runtime responde "pong" a "ping" sin despertar el objeto.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
+    this.idleMs = idleMsFrom(env.ROOM_IDLE_MINUTES);
+    /**
+     * Cubeta de mensajes de cada socket. Vive en memoria: si el objeto hiberna se pierde y empieza llena,
+     * que es lo justo (quien estaba inundando ya llevaba un rato callado).
+     * @type {WeakMap<WebSocket, import('./rate-limit.js').Bucket>}
+     */
+    this.buckets = new WeakMap();
+    /** Hay una alarma de limpieza programada (se comprueba al despertar). */
+    this.alarmSet = false;
     // Al crear o despertar el objeto, recuperar el estado antes de atender nada.
     ctx.blockConcurrencyWhile(async () => {
-      /** @type {RoomState | undefined} */
+      /** @type {any} */
       const saved = await ctx.storage.get(STORAGE_KEY);
-      if (saved) {
-        // Salas creadas en versiones anteriores: completar campos nuevos.
-        saved.settings = { ...DEFAULT_SETTINGS, ...saved.settings };
-        saved.hostPlayerId ??= null;
-        saved.cards ??= {};
-        saved.cardSeq ??= 0;
-        saved.round ??= 0;
-        saved.balls ??= [];
-        saved.lastDrawAt ??= 0;
-        // Fase 5 guardaba una sola figura y un premio; desde la Fase 6 son etapas.
-        if (!saved.stages) {
-          const old = /** @type {any} */ (saved);
-          saved.stages = defaultStages();
-          if (old.pattern) saved.stages[0].pattern = old.pattern;
-          if (old.prize !== undefined) saved.stages[0].prize = old.prize;
-          delete old.pattern;
-          delete old.prize;
-        }
-        saved.stageIndex ??= 0;
-        saved.claims ??= [];
-        saved.disqualified ??= [];
-        saved.manualPause ??= false;
-        saved.lockedBalls ??= 0;
-        saved.hall ??= [];
-        for (const c of Object.values(saved.cards)) c.marks ??= [];
-      }
-      this.room = saved ?? null;
+      this.room = saved ? migrateRoom(saved) : null;
+      this.alarmSet = (await ctx.storage.getAlarm()) !== null;
     });
   }
 
@@ -131,6 +76,32 @@ export class BingoRoom extends DurableObject {
     if (!this.room) return;
     this.room.lastActivity = Date.now();
     await this.ctx.storage.put(STORAGE_KEY, this.room);
+    // Salas creadas antes de existir la limpieza, o recién creadas: asegurar la alarma.
+    if (!this.alarmSet) {
+      await this.ctx.storage.setAlarm(this.room.lastActivity + this.idleMs);
+      this.alarmSet = true;
+    }
+  }
+
+  /** Limpieza: si la sala lleva `idleMs` sin actividad se borra entera; si no, se reprograma. */
+  async alarm() {
+    this.alarmSet = false;
+    if (!this.room) return;
+    const r = checkIdle(this.room.lastActivity, Date.now(), this.idleMs);
+    if (!r.expired) {
+      await this.ctx.storage.setAlarm(r.nextAt);
+      this.alarmSet = true;
+      return;
+    }
+    // Quien siga conectado (una pestaña olvidada) recibe "sala inexistente" y deja de reintentar.
+    for (const ws of this.ctx.getWebSockets()) {
+      ws.serializeAttachment(ANON);
+      this.sendError(ws, ERR.ROOM_NOT_FOUND, true);
+      this.safeClose(ws, CLOSE.ROOM_NOT_FOUND, ERR.ROOM_NOT_FOUND);
+    }
+    this.room = null;
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
   }
 
   /** @param {Request} request */
@@ -141,28 +112,7 @@ export class BingoRoom extends DurableObject {
     if (url.pathname === '/init' && request.method === 'POST') {
       if (this.room) return new Response('exists', { status: 409 });
       const { code } = /** @type {{ code: string }} */ (await request.json());
-      const now = Date.now();
-      this.room = {
-        code,
-        createdAt: now,
-        lastActivity: now,
-        status: 'lobby',
-        settings: { ...DEFAULT_SETTINGS },
-        hostPlayerId: null,
-        players: {},
-        cards: {},
-        cardSeq: 0,
-        round: 0,
-        balls: [],
-        lastDrawAt: 0,
-        stages: defaultStages(),
-        stageIndex: 0,
-        claims: [],
-        disqualified: [],
-        manualPause: false,
-        lockedBalls: 0,
-        hall: [],
-      };
+      this.room = newRoomState(code, Date.now());
       await this.save();
       return Response.json({ code }, { status: 201 });
     }
@@ -190,6 +140,16 @@ export class BingoRoom extends DurableObject {
    */
   async webSocketMessage(ws, message) {
     if (!this.room) return;
+    const now = Date.now();
+    let bucket = this.buckets.get(ws);
+    if (!bucket) this.buckets.set(ws, (bucket = newBucket(now)));
+    if (!takeToken(bucket, now)) {
+      // Se avisa una vez por racha; el resto se descarta sin responder (no alimentar la inundación).
+      if (!bucket.warned) this.sendError(ws, ERR.RATE_LIMITED);
+      bucket.warned = true;
+      return;
+    }
+    bucket.warned = false;
     const parsed = parseClientMessage(message);
     if (!parsed.ok) return this.sendError(ws, parsed.code);
     const { msg } = parsed;
@@ -649,67 +609,7 @@ export class BingoRoom extends DurableObject {
    * @param {string | null} playerId
    */
   stateBody(role, playerId) {
-    const room = this.state();
-    const isAdmin = role === 'admin';
-    const s = room.settings;
-    const lastBall = room.balls.at(-1);
-    return {
-      room: { code: room.code, status: room.status, round: room.round },
-      players: this.playerList(),
-      settings: isAdmin
-        ? { ...s }
-        : {
-            maxCardsPerPlayer: s.maxCardsPerPlayer,
-            ballDisplaySeconds: s.ballDisplaySeconds,
-            showHistoryToPlayers: s.showHistoryToPlayers,
-            allowAutoMark: s.allowAutoMark,
-          },
-      cards: playerId ? publicCards(room, playerId) : [],
-      prefs: { autoMark: Boolean(playerId && room.players[playerId]?.autoMark) },
-      // Las figuras las ven todos. Cada premio, solo el admin, si el admin lo permite o si esa etapa
-      // ya tiene ganador: si no, al jugador solo le llega que hay un premio sorpresa (el texto no sale del servidor).
-      setup: {
-        stages: room.stages.map((st, i) => ({
-          pattern: st.pattern,
-          prize:
-            isAdmin || s.showPrizeToPlayers || !st.prize || i < room.stageIndex || room.status === 'round_over'
-              ? st.prize
-              : { kind: 'hidden' },
-        })),
-        current: room.stageIndex,
-      },
-      // Bingos de la etapa en curso. El jugador solo ve quién cantó y cómo va; el admin, el cartón y el cálculo.
-      claims: isAdmin ? stageClaims(room).map((c) => this.adminClaim(c)) : stageClaims(room).map(publicClaim),
-      hall: room.hall.map((h) => ({ ...h, winners: h.winners.map(({ name, isHost }) => ({ name, isHost })) })),
-      game: {
-        count: room.balls.length,
-        // Cuánto hace de la última bola (calculado aquí para no depender del reloj del cliente).
-        last: lastBall ? { ball: lastBall, agoMs: Math.max(0, Date.now() - room.lastDrawAt) } : null,
-        // El historial solo va al admin o si el admin lo permite.
-        ...(isAdmin || s.showHistoryToPlayers ? { history: [...room.balls] } : {}),
-        disqualified: Boolean(playerId && room.disqualified.includes(playerId)),
-        manualPause: room.manualPause,
-        ...(isAdmin ? { lockedBalls: room.lockedBalls } : {}),
-      },
-    };
-  }
-
-  /**
-   * Lo que ve el anfitrión de un bingo cantado: el cartón, el cálculo del servidor y las casillas ganadoras.
-   * @param {import('./claims.js').Claim} c
-   */
-  adminClaim(c) {
-    const room = this.state();
-    const pattern = resolvePattern(room.stages[c.stage].pattern);
-    return {
-      ...publicClaim(c),
-      cardId: c.cardId,
-      grid: c.grid,
-      ballCount: c.ballCount,
-      completedAt: c.completedAt,
-      currentCount: room.balls.length,
-      cells: pattern ? winningCells(pattern, c.grid, new Set(room.balls)) : null,
-    };
+    return stateBody(this.state(), role, playerId, this.playerList(), Date.now());
   }
 
   /** @param {WebSocket} [gone] */
@@ -787,20 +687,3 @@ export class BingoRoom extends DurableObject {
     }
   }
 }
-
-/**
- * Lo que todos pueden saber de un bingo cantado (sin el cartón).
- * @param {import('./claims.js').Claim} c
- */
-function publicClaim(c) {
-  return {
-    id: c.id,
-    playerId: c.playerId,
-    name: c.name,
-    isHost: c.isHost,
-    status: c.status,
-    auto: c.auto,
-    disqualified: Boolean(c.disqualified),
-  };
-}
-

@@ -19,6 +19,10 @@ import { createAnnouncer } from '../ui/announce.js';
 import { bingoStateFor, createGameEvents, pausedText } from '../ui/game-events.js';
 import { renderHall } from '../ui/hall.js';
 import { clearAdmin, loadAdmin, loadAdminRoom, saveAdmin, saveAdminRoom } from './session.js';
+import { applyDisplayPrefs, mountDisplayPrefs } from '../ui/display-prefs.js';
+import { keepScreenOn } from '../ui/wake-lock.js';
+
+applyDisplayPrefs();
 
 /** @param {string} id */
 const $ = (id) => /** @type {any} */ (document.getElementById(id));
@@ -179,6 +183,7 @@ function show(which) {
   ui.rooms.hidden = which !== 'rooms';
   ui.panel.hidden = which !== 'panel';
   if (which !== 'panel') ui.banner.hidden = true;
+  keepScreenOn(which === 'panel');
 }
 
 function showLogin(message = '') {
@@ -300,6 +305,10 @@ function openRoom(code) {
       app.socket?.send({ t: C2S.HELLO, role: 'admin', adminToken: s.token });
     },
     onMessage,
+    onSendFailed(msg) {
+      if (/^(cards\.|mark$|prefs$|bingo\.)/.test(msg.t)) cardsPanel.showError('offline');
+      else showGameError('offline');
+    },
     onStatus(s) {
       ui.banner.hidden = s === 'open' || s === 'stopped';
       ui.bannerText.textContent = s === 'connecting' ? es.conn.connecting : es.conn.reconnecting;
@@ -393,6 +402,15 @@ function onMessage(msg) {
   }
 }
 
+/** @type {ReturnType<typeof setTimeout> | undefined} */
+let gameErrorTimer;
+/** Error pasajero bajo los botones de la partida. @param {string} code */
+function showGameError(code) {
+  ui.gameError.textContent = errorText(code);
+  clearTimeout(gameErrorTimer);
+  gameErrorTimer = setTimeout(() => (ui.gameError.textContent = ''), 4000);
+}
+
 /** @param {string} code @param {{ row: number, col: number }} [cell] @param {string} [cardId] */
 function onError(code, cell, cardId) {
   if (code.startsWith('card') || code === ERR.HOST_NOT_PLAYING || code === ERR.NOT_CALLED || code === ERR.AUTO_MARK_OFF || code === ERR.DISQUALIFIED || code === ERR.CLAIM_EXISTS) {
@@ -406,9 +424,7 @@ function onError(code, cell, cardId) {
       ERR.ROUND_NOT_OVER, ERR.CLAIMS_PENDING, ERR.STAGE_WON, ERR.NO_WINNER, ERR.CLAIM_NOT_FOUND, ERR.CLAIM_NOT_PENDING,
       ERR.CLAIM_AUTO, ERR.TOO_MANY_CLAIMS].includes(code)
   ) {
-    ui.gameError.textContent = errorText(code);
-    setTimeout(() => (ui.gameError.textContent = ''), 4000);
-    return;
+    return showGameError(code);
   }
   if (code === ERR.AUTH_FAILED || code === ERR.AUTH_EXPIRED) {
     clearAdmin();
@@ -557,6 +573,7 @@ ui.copyBtn.addEventListener('click', async () => {
 // ───────────── Arranque ─────────────
 
 applyI18n(es);
+mountDisplayPrefs(/** @type {HTMLElement} */ (document.getElementById('display-prefs')));
 ui.hostName.value = es.admin.hostDefaultName;
 ui.maxCards.replaceChildren(
   ...Array.from({ length: MAX_CARDS_LIMIT }, (_, i) => new Option(String(i + 1), String(i + 1)))

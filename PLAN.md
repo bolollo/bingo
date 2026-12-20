@@ -242,15 +242,15 @@ El servidor envía a cada jugador **solo**: su estado, sus cartones y marcas, la
 
 ### Fase 8 — Pulido, accesibilidad y pruebas reales
 **Objetivo:** listo para la familia.
-- [ ] Tamaños de letra (normal / grande / extra grande) y alto contraste; botones táctiles grandes.
-- [ ] Wake Lock para que la pantalla no se apague.
-- [ ] Manejo de desconexiones, pérdida de señal y reconexión durante pausa o reclamación.
-- [ ] `scripts/simulate.js`: 20 y 100 bots que entran, eligen cartones, marcan y cantan bingo.
+- [x] Tamaños de letra (normal / grande / extra grande) y alto contraste; botones táctiles grandes.
+- [x] Wake Lock para que la pantalla no se apague.
+- [x] Manejo de desconexiones, pérdida de señal y reconexión durante pausa o reclamación.
+- [x] `scripts/simulate.js`: 20 y 100 bots que entran, eligen cartones, marcan y cantan bingo.
 - [ ] Pruebas en varios móviles reales (iOS y Android) y navegadores, incluyendo el anfitrión jugando desde su propio dispositivo.
 - [ ] Prueba con gente de fuera de casa mediante un túnel gratuito (opcional).
-- [ ] Alarma de limpieza de salas inactivas.
-- [ ] Revisión de seguridad (checklist de `AGENT.md` §6).
-- [ ] Documentar en un `README.md` corto cómo usarlo (para el anfitrión, en español).
+- [x] Alarma de limpieza de salas inactivas.
+- [x] Revisión de seguridad (checklist de `AGENT.md` §6).
+- [x] Documentar en un `README.md` corto cómo usarlo (para el anfitrión, en español).
 
 **Aceptación:** una partida simulada de 100 bots termina sin errores; la prueba real con ~5 dispositivos sale bien.
 

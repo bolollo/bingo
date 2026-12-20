@@ -1,0 +1,51 @@
+/* Accesibilidad elegida por cada persona en su dispositivo (ui/display-prefs.js pone los atributos en <html>). */
+
+/* Tamaño de letra: todo está en rem, así que basta con cambiar la base. */
+html[data-text-size="large"] { font-size: 115%; }
+html[data-text-size="xl"] { font-size: 132%; }
+
+/* Alto contraste: fondo liso, texto negro sobre blanco, bordes marcados y nada semitransparente. */
+html[data-contrast="high"] {
+  --color-bg: #000;
+  --color-surface: #fff;
+  --color-text: #000;
+  --color-ink: #000;
+  --color-text-on-dark: #fff;
+  --color-cream: #fff;
+  --color-red: #a00020;
+  --color-green: #0b4a26;
+  --color-target: #ffe27a;
+  --color-pattern-off: rgb(255 255 255 / 0.45);
+}
+html[data-contrast="high"] body { background: #000; }
+html[data-contrast="high"] .lights,
+html[data-contrast="high"] .deco-row { display: none; }
+html[data-contrast="high"] :is(.hero__subtitle, .footer, .field__hint, .note, .players__title small, .player__tag,
+  .player__cards, .hall__meta, .round-info__stage.is-done, .claim--false) { opacity: 1; }
+html[data-contrast="high"] :is(.input, .box, .btn--ghost, .stage-editor, .tabs, .card-panel, .claim) { border-color: #000; }
+html[data-contrast="high"] .box { border: 2px solid #000; }
+html[data-contrast="high"] .bingo-card__cell { border: 1px solid #000; }
+html[data-contrast="high"] .bingo-card__cell.is-marked { outline: 3px solid #000; outline-offset: -3px; }
+html[data-contrast="high"] .player[data-connected="false"] { opacity: 0.8; }
+
+/* Selector de tamaño y contraste. */
+.display-prefs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.display-prefs__group { display: flex; align-items: center; gap: var(--space-1); border: 0; padding: 0; margin: 0; }
+.display-prefs__group legend { float: left; margin-right: var(--space-2); font-weight: 600; font-size: 0.9375rem; }
+.display-prefs__opt { position: relative; }
+.display-prefs__opt input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.display-prefs__opt span {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 var(--space-2);
+  border: 2px solid rgb(42 26 18 / 0.25); border-radius: var(--radius-md); background: #fff; font-weight: 800;
+}
+.display-prefs__opt input:checked + span { border-color: var(--color-green); background: var(--color-target); }
+.display-prefs__opt input:focus-visible + span { outline: 3px solid var(--color-accent); outline-offset: 2px; }
+.display-prefs__size-1 { font-size: 0.875rem; }
+.display-prefs__size-2 { font-size: 1.0625rem; }
+.display-prefs__size-3 { font-size: 1.3125rem; }
+
+.display-box { width: min(100%, 36rem); margin: var(--space-3) auto 0; color: var(--color-text-on-dark); }
+.display-box summary { cursor: pointer; min-height: var(--tap-min); display: flex; align-items: center; justify-content: center; font-weight: 700; }
+.display-box[open] { background: var(--color-surface); color: var(--color-text); border-radius: var(--radius-md); padding: 0 var(--space-3) var(--space-3); }
+html[data-contrast="high"] .board__cell:not(.is-called):not(.is-last) { color: #000; background: #fff; border: 1px solid #000; }
+html[data-contrast="high"] .pattern-mini { outline: 2px solid #000; }

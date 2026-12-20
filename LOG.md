@@ -5,11 +5,11 @@
 
 ## Estado actual (actualizar siempre)
 
-- **Fase en curso:** Fase 7 terminada, pendiente de aprobación del usuario
-- **Último paso completado:** Tema navideño venezolano, sonidos sintetizados y vista TV (Fase 7)
-- **Siguiente paso:** Fase 8 — Robustez y pruebas de carga (tras la aprobación)
+- **Fase en curso:** Fase 8 — hecha la parte de código; faltan las pruebas en móviles reales (las hace el usuario)
+- **Último paso completado:** Accesibilidad, Wake Lock, reconexión, simulación con 100 bots, limpieza de salas, revisión de seguridad y README (Fase 8)
+- **Siguiente paso:** prueba real con ~5 dispositivos (iOS y Android) y, tras la aprobación, Fase 9 — despliegue
 - **¿Funciona `npm run dev`?** Sí
-- **Problemas conocidos:** `src/room.js` ronda las 800 líneas (ver entrada de la Fase 6)
+- **Problemas conocidos:** ninguno abierto (ver "Pendiente" de la Fase 8)
 
 ## Plantilla de entrada
 
@@ -647,3 +647,84 @@
 
 **Siguiente paso recomendado:**
 - Tras la aprobación del usuario, empezar la **Fase 8**: robustez y pruebas de carga.
+
+## [2026-12-20] Fase 8 — Pulido, accesibilidad, robustez y seguridad
+**Agente/herramienta:** Claude Code (Claude Opus 5.5)
+
+**Qué se hizo:**
+- **`src/room.js` partido** (de 806 a unas 690 líneas), con la lógica sacada a módulos puros con tests:
+  - `room-state.js`: estado inicial, migración de guardados antiguos y caducidad;
+  - `room-view.js`: qué ve cada rol; los tests comprueban que a un jugador nunca le llegan tokens, cartones ajenos, el historial oculto, premios sorpresa ni datos de admin.
+- **Limpieza de salas:** alarma del Durable Object. Una sala con 24 h sin actividad se borra entera y quien siga conectado recibe `room_not_found`.
+  - `ROOM_IDLE_MINUTES` en `.dev.vars` sirve para probarlo en local.
+  - La actividad no mueve la alarma (sería una escritura por mensaje): si suena antes de tiempo, se reprograma.
+- **Letra y contraste:**
+  - Letra normal, grande o extra grande, y alto contraste, en "🔍 Letra más grande y contraste" (jugador y panel). La vista TV usa la misma elección del ordenador del anfitrión.
+  - Archivos: `ui/display-prefs.js` y `css/a11y.css`.
+  - Botones y casillas pequeñas suben a 44 px como mínimo. Con un solo cartón, ocupa todo el ancho.
+- **Pantalla encendida** (Wake Lock) mientras se está en la sala, en el jugador, el panel y la TV.
+- **Reconexión:**
+  - Al volver a la pestaña o recuperar la red, se comprueba la conexión con un ping. Si no contesta en 4 s, se abandona y se reconecta en el acto, sin esperar los 50 s.
+  - Lo que se toca sin conexión (marcar, ¡BINGO!, sacar bola…) no se envía ni se guarda para después: se avisa "Sin conexión: no se envió…".
+- **`npm run simulate`** (`scripts/simulate.js`) hace una partida con 1-100 bots:
+  - los bots entran, piden cartones (algunos mixtos), un tercio marca solo y el resto a mano;
+  - cantan bingos válidos y falsos;
+  - hay cortes de conexión de bots y del anfitrión con un bingo pendiente;
+  - el anfitrión-bot valida y anuncia ganadores, con una o dos etapas;
+  - al final comprueba la ronda, el Salón de la Fama y que cada casilla tenga la marca correcta en el servidor.
+  - Usa el WebSocket incluido en Node 22: **no hace falta la dependencia `ws`** prevista en el plan.
+- **Revisión de seguridad** (checklist de §6). Todo lo que se exige se cumple. Además se añadió:
+  - `public/_headers` con CSP de solo el propio sitio, `frame-ancestors 'none'` (el panel no se puede meter en un iframe), `nosniff` y `no-referrer`;
+  - límite de mensajes por socket (`src/rate-limit.js`: ráfaga de 30 y 10 por segundo; el exceso se descarta y se avisa una vez con `rate_limited`);
+  - lectura por trozos con límite del cuerpo del login (antes, un envío por trozos sin `Content-Length` se leía entero).
+- **`README.md`** para el anfitrión, en español: preparación, la partida paso a paso y consejos.
+
+**Archivos creados/modificados:**
+- servidor:
+  - nuevos: `src/room-state.js`, `src/room-view.js`, `src/rate-limit.js`;
+  - modificados: `src/room.js`, `src/worker.js`;
+- cliente:
+  - nuevos: `public/js/ui/display-prefs.js`, `public/js/ui/wake-lock.js`, `public/css/a11y.css`, `public/_headers`;
+  - modificados: `public/js/net/socket.js`, `public/js/{player,admin,tv}/main.js`, `public/{index,admin,tv}.html`, `public/css/base.css`;
+- protocolo y textos: `public/js/shared/protocol.js` (`rate_limited`), `public/js/i18n/es.js`;
+- tests: `test/room-state.test.js`, `test/room-view.test.js`, `test/rate-limit.test.js`;
+- herramientas y docs: `scripts/simulate.js`, `package.json` (`npm run simulate`), `.dev.vars.example`, `README.md`, `AGENT.md` (§4, §6, §7, §9, §10), `PLAN.md`.
+
+**Decisiones tomadas (y por qué):**
+- **Sin `ws`:** Node 22 ya trae WebSocket. Una dependencia menos. La app sigue funcionando con Node 20; solo la simulación pide 22.
+- **Lo enviado sin conexión no se reenvía al volver:** un "¡BINGO!" o una bola que llegan un minuto tarde confunden más que un aviso.
+- **Letra y contraste por dispositivo** (`localStorage`), no por sala: cada abuelo elige lo suyo.
+- **CSP con `connect-src 'self' ws: wss:`** en vez de solo `'self'`: algunos Safari antiguos no aplican `'self'` a WebSocket. Igualmente el cliente solo conecta a su propio host.
+- **El código de sala sigue siendo de 4 letras** (unas 105 000 combinaciones). Alguien podría adivinar uno y colarse como jugador: el anfitrión lo ve en la lista y lo puede expulsar. Para una familia basta; no se añade más.
+- **Contraseña de admin:** el retraso en los fallos frena los intentos de uno en uno, no muchos en paralelo. Lo que protege de verdad es una contraseña larga, y así lo dice el README.
+
+**Cómo probarlo en local:**
+1. `npm test` → 230 tests en verde. `npm run dev` y recargar con Ctrl+Shift+R.
+2. **Simulación:** en otra terminal, `npm run simulate` (20 bots, alrededor de 1 minuto) y `npm run simulate -- --bots 100 --etapas 2` (100 bots, línea y cartón lleno, unos 3-4 minutos). Debe acabar en "✔ Todo en orden". Puedes mirar la sala desde el panel mientras juegan (aparece en el registro como "Sala XXXX creada").
+3. **Letra y contraste:** abajo de la página, "🔍 Letra más grande y contraste": probar la A grande y el alto contraste en el jugador y en el panel. Se recuerda al recargar.
+4. **Señal:** en el móvil, con una ronda en marcha:
+   - Activar el modo avión unos segundos: sale "Se fue la señal. Reconectando…", y tocar un número dice "Sin conexión: no se envió…".
+   - Quitar el modo avión: vuelve solo, con sus cartones.
+   - Bloquear el móvil un minuto y desbloquearlo: debe reconectar en pocos segundos.
+5. **Pantalla encendida:** con la sala abierta en el móvil, la pantalla no debe apagarse sola (en Android con Chrome y en iOS 16.4 o posterior).
+6. **Prueba real (pendiente, la haces tú):**
+   - unos 5 dispositivos (iOS y Android), con el anfitrión jugando desde su propio móvil;
+   - si quieres, gente de fuera de casa con un túnel gratuito (`cloudflared tunnel --url http://localhost:8787`; verificar el comando vigente).
+
+**Resultado de tests:** pasan (15 archivos, 230 tests). Además:
+- **Simulación de 100 bots con 2 etapas, 10 cortes y 3 bingos falsos: "✔ Todo en orden".** La bola tarda en llegar a los bots una mediana de 7 ms y un máximo de 13 ms (en local, ya con el límite de mensajes activo).
+- Pruebas de extremo a extremo de la Fase 6 (28 + 5) en verde con el servidor ya partido.
+- Limpieza con inactividad de 1 minuto: la sala inactiva se borra, se cierra con 4004 y ya no se puede entrar; la sala con actividad sigue abierta.
+- Límite de mensajes: con 60 seguidos se aceptan 30 y llega un solo aviso, y al rato responde de nuevo. El login con 2 MB enviados por trozos se rechaza.
+- **Interfaz en Chrome sin pantalla:**
+  - letra extra grande y contraste sin desbordes en móvil ni en el panel;
+  - cartón a todo el ancho;
+  - servidor caído a mitad de ronda: aviso, "Sin conexión" al tocar o cantar, y reconexión en unos 3 s con los cartones;
+  - temas, TV y bingos repetidos con la CSP activa, sin ningún error de consola.
+
+**Pendiente / problemas conocidos:**
+- Pruebas en móviles reales y, opcionalmente, con gente de fuera (casillas sin marcar en `PLAN.md`). La aceptación de la fase pide la prueba real con unos 5 dispositivos.
+- Wake Lock y sonidos solo se han probado en Chrome de escritorio sin pantalla.
+
+**Siguiente paso recomendado:**
+- Hacer la prueba real con la familia en local o con un túnel. Si sale bien y el usuario lo aprueba, empezar la **Fase 9**: despliegue en Cloudflare.

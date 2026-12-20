@@ -15,6 +15,10 @@ import { createGameEvents, pausedText } from '../ui/game-events.js';
 import { renderHall } from '../ui/hall.js';
 import { createSound } from '../ui/sound.js';
 import { loadAdmin, loadAdminRoom } from '../admin/session.js';
+import { applyDisplayPrefs } from '../ui/display-prefs.js';
+import { keepScreenOn } from '../ui/wake-lock.js';
+
+applyDisplayPrefs(); // la misma letra y contraste que eligió el anfitrión en este ordenador
 
 /** @param {string} id */
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -142,4 +146,5 @@ if (!admin || !isValidRoomCode(code)) {
     onMessage,
   });
   socket.connect();
+  keepScreenOn(true);
 }

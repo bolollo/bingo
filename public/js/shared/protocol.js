@@ -102,6 +102,7 @@ export const ERR = Object.freeze({
   NO_WINNER: 'no_winner',
   DISQUALIFIED: 'disqualified',
   TOO_MANY_CLAIMS: 'too_many_claims',
+  RATE_LIMITED: 'rate_limited',
 });
 
 /** Ping/pong de mantenimiento: texto plano, lo contesta el runtime sin despertar a la sala. */

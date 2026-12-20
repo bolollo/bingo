@@ -16,6 +16,10 @@ import { createAnnouncer } from '../ui/announce.js';
 import { bingoStateFor, createGameEvents, pausedText } from '../ui/game-events.js';
 import { renderHall } from '../ui/hall.js';
 import { clearSession, lastRoom, loadSession, saveSession } from './session.js';
+import { applyDisplayPrefs, mountDisplayPrefs } from '../ui/display-prefs.js';
+import { keepScreenOn } from '../ui/wake-lock.js';
+
+applyDisplayPrefs();
 
 /** @param {string} id */
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -107,6 +111,7 @@ function showJoin(errorCode = '') {
   ui.submit.disabled = false;
   ui.submit.textContent = es.join.submit;
   hideBanner();
+  keepScreenOn(false);
 }
 
 function showLobby() {
@@ -114,6 +119,7 @@ function showLobby() {
   ui.lobby.hidden = false;
   ui.lobbyRoom.textContent = es.lobby.roomTitle(app.code);
   ui.lobbyHello.textContent = es.lobby.hello(app.me?.name ?? app.name);
+  keepScreenOn(true); // que el móvil no se apague mientras se juega
 }
 
 /** @param {string} text @param {{ label: string, onClick: () => void }} [action] */
@@ -156,6 +162,10 @@ function connect(code, name) {
       });
     },
     onMessage,
+    // Sin conexión, lo que el jugador toca no llega: decírselo junto a sus cartones (el aviso de arriba ya dice que se reconecta).
+    onSendFailed() {
+      if (app.me) cardsPanel.showError('offline');
+    },
     onStatus(s) {
       if (s === 'reconnecting' && app.me) showBanner(es.conn.reconnecting);
       else if (s === 'open') hideBanner();
@@ -325,6 +335,7 @@ ui.leave.addEventListener('click', () => {
 // ───────────── Arranque ─────────────
 
 applyI18n(es);
+mountDisplayPrefs($('display-prefs'));
 voiceToggle.checked = voice.enabled;
 voiceToggle.disabled = !voice.supported;
 if (!voice.supported) voiceToggle.title = es.game.voiceUnsupported;
