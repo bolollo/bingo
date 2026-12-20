@@ -169,6 +169,7 @@ function onMessage(msg) {
         maxCards: msg.settings.maxCardsPerPlayer,
         status: msg.room.status,
         autoMark: msg.prefs.autoMark,
+        allowAutoMark: msg.settings.allowAutoMark,
         pattern: msg.setup.pattern,
       });
       roundInfo.update(msg.setup);
@@ -212,7 +213,7 @@ function onMessage(msg) {
 /** @param {string} code @param {{ row: number, col: number }} [cell] @param {string} [cardId] */
 function onError(code, cell, cardId) {
   if (code === ERR.SESSION_REPLACED) return; // lo gestiona onFatal
-  if (code.startsWith('card') || code === ERR.NOT_CALLED || code === ERR.ROUND_NOT_RUNNING) {
+  if (code.startsWith('card') || code === ERR.NOT_CALLED || code === ERR.ROUND_NOT_RUNNING || code === ERR.AUTO_MARK_OFF) {
     return cardsPanel.showError(code, cell, cardId);
   }
   if (JOIN_ERRORS.has(code)) {

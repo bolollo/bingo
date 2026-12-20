@@ -78,6 +78,7 @@ export const ERR = Object.freeze({
   BAD_PATTERN: 'bad_pattern',
   BAD_PRIZE: 'bad_prize',
   PRIZE_TEXT_INVALID: 'prize_text_invalid',
+  AUTO_MARK_OFF: 'auto_mark_off',
 });
 
 /** Ping/pong de mantenimiento: texto plano, lo contesta el runtime sin despertar a la sala. */

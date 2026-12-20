@@ -11,6 +11,7 @@ import { CENTER, MIN_DRAW_GAP_MS, TOTAL_BALLS } from '../public/js/shared/consta
  * @property {number} lastDrawAt    momento del último sorteo (ms)
  * @property {Record<string, { id: string, ownerId: string, grid: number[][], marks: number[] }>} cards
  * @property {Record<string, { autoMark?: boolean }>} players
+ * @property {{ allowAutoMark?: boolean }} [settings]  el marcado automático solo funciona si el anfitrión lo permite
  */
 
 /** @typedef {{ ok: false, code: string }} GameError */
@@ -18,12 +19,18 @@ import { CENTER, MIN_DRAW_GAP_MS, TOTAL_BALLS } from '../public/js/shared/consta
 /** ¿Se puede marcar? En pausa también (Fase 6), para no perder un número cantado justo antes. */
 const canMark = (/** @type {string} */ status) => status === 'playing' || status === 'paused';
 
-/** Bolas que quedan en el bombo, en orden. Nunca se envían a los clientes. @param {GameStore} g */
-export function remainingBalls(g) {
+/** ¿Permite el anfitrión el marcado automático? @param {GameStore} g */
+export const autoMarkAllowed = (g) => Boolean(g.settings?.allowAutoMark);
+
+/**
+ * Bolas que quedan en el bombo, en orden. Nunca se envían a los clientes.
+ * @param {GameStore} g
+ * @param {number[] | null} [pool] bolas posibles en esta ronda (jugada rápida); null = las 75
+ */
+export function remainingBalls(g, pool = null) {
   const called = new Set(g.balls);
-  const out = [];
-  for (let n = 1; n <= TOTAL_BALLS; n++) if (!called.has(n)) out.push(n);
-  return out;
+  const all = pool ?? Array.from({ length: TOTAL_BALLS }, (_, i) => i + 1);
+  return all.filter((n) => !called.has(n));
 }
 
 /** @param {GameStore} g */
@@ -66,6 +73,7 @@ export function cancelRound(g) {
  */
 function autoMarkBall(g, ball, only) {
   const changed = new Set();
+  if (!autoMarkAllowed(g)) return changed;
   for (const c of Object.values(g.cards)) {
     if (!g.players[c.ownerId]?.autoMark || (only && !only(c.ownerId))) continue;
     if (c.marks.includes(ball) || !c.grid.some((row) => row.includes(ball))) continue;
@@ -80,12 +88,13 @@ function autoMarkBall(g, ball, only) {
  * @param {GameStore} g
  * @param {number} now
  * @param {(max: number) => number} randInt
+ * @param {number[] | null} [pool] solo estas bolas (jugada rápida de una letra); null = las 75
  * @returns {{ ok: true, ball: number, changedOwners: Set<string> } | GameError}
  */
-export function drawBall(g, now, randInt) {
+export function drawBall(g, now, randInt, pool = null) {
   if (g.status !== 'playing') return { ok: false, code: ERR.ROUND_NOT_RUNNING };
   if (now - g.lastDrawAt < MIN_DRAW_GAP_MS) return { ok: false, code: ERR.TOO_SOON };
-  const left = remainingBalls(g);
+  const left = remainingBalls(g, pool);
   if (left.length === 0) return { ok: false, code: ERR.NO_BALLS_LEFT };
   const ball = left[randInt(left.length)];
   g.balls.push(ball);
@@ -142,18 +151,33 @@ export function markCell(g, ownerId, { cardId, row, col, on }) {
 
 /**
  * Activa o desactiva el marcado automático de un jugador. Al activarlo con la ronda en curso,
- * se marcan de golpe los números ya cantados que tenga.
+ * se marcan de golpe los números ya cantados que tenga. Activarlo exige que el anfitrión lo permita;
+ * desactivarlo siempre se puede.
  * @param {GameStore} g
  * @param {string} playerId
  * @param {boolean} on
- * @returns {{ cardsChanged: boolean }}
+ * @returns {{ ok: true, cardsChanged: boolean } | GameError}
  */
 export function setAutoMark(g, playerId, on) {
   const p = g.players[playerId];
-  if (!p) return { cardsChanged: false };
+  if (!p) return { ok: true, cardsChanged: false };
+  if (on && !autoMarkAllowed(g)) return { ok: false, code: ERR.AUTO_MARK_OFF };
   p.autoMark = on;
-  if (!on || !canMark(g.status)) return { cardsChanged: false };
+  if (!on || !canMark(g.status)) return { ok: true, cardsChanged: false };
   let changed = false;
   for (const ball of g.balls) if (autoMarkBall(g, ball, (id) => id === playerId).size) changed = true;
-  return { cardsChanged: changed };
+  return { ok: true, cardsChanged: changed };
+}
+
+/**
+ * Cuando el anfitrión permite el marcado automático con la ronda en curso, se ponen al día
+ * los cartones de quienes ya lo tenían activado.
+ * @param {GameStore} g
+ * @returns {Set<string>} dueños con algún cartón cambiado
+ */
+export function catchUpAutoMark(g) {
+  const changed = new Set();
+  if (!canMark(g.status)) return changed;
+  for (const ball of g.balls) for (const id of autoMarkBall(g, ball)) changed.add(id);
+  return changed;
 }

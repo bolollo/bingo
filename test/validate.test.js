@@ -185,4 +185,12 @@ describe('parseClientMessage', () => {
     expect(ok({ t: 'prize.set', id: 'a', text: 'b' }).ok).toBe(false); // solo una forma
     expect(ok({ t: 'prize.set', surprise: false }).ok).toBe(false);
   });
+
+  it('settings.update acepta allowAutoMark y showPrizeToPlayers; pattern.set acepta fast', () => {
+    expect(ok({ t: 'settings.update', allowAutoMark: true }).ok).toBe(true);
+    expect(ok({ t: 'settings.update', showPrizeToPlayers: false }).ok).toBe(true);
+    expect(ok({ t: 'settings.update', allowAutoMark: 'si' }).ok).toBe(false);
+    expect(ok({ t: 'pattern.set', id: 'col-g', fast: false }).ok).toBe(true);
+    expect(ok({ t: 'pattern.set', id: 'col-g', fast: 1 }).ok).toBe(false);
+  });
 });

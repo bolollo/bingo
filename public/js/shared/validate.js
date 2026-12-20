@@ -135,14 +135,17 @@ const VALIDATORS = {
     typeof m.on === 'boolean',
   [C2S.PREFS]: (m) => onlyFields(m, ['t', 'autoMark']) && typeof m.autoMark === 'boolean',
   [C2S.SETTINGS_UPDATE]: (m) =>
-    onlyFields(m, ['t', 'maxCardsPerPlayer', 'ballDisplaySeconds', 'showHistoryToPlayers']) &&
+    onlyFields(m, ['t', 'maxCardsPerPlayer', 'ballDisplaySeconds', 'showHistoryToPlayers', 'allowAutoMark', 'showPrizeToPlayers']) &&
     Object.keys(m).length > 1 &&
     (m.maxCardsPerPlayer === undefined || isIntIn(m.maxCardsPerPlayer, 1, MAX_CARDS_LIMIT)) &&
     (m.ballDisplaySeconds === undefined || isIntIn(m.ballDisplaySeconds, MIN_BALL_SECONDS, MAX_BALL_SECONDS)) &&
-    (m.showHistoryToPlayers === undefined || typeof m.showHistoryToPlayers === 'boolean'),
+    (m.showHistoryToPlayers === undefined || typeof m.showHistoryToPlayers === 'boolean') &&
+    (m.allowAutoMark === undefined || typeof m.allowAutoMark === 'boolean') &&
+    (m.showPrizeToPlayers === undefined || typeof m.showPrizeToPlayers === 'boolean'),
   [C2S.PATTERN_SET]: (m) =>
-    onlyFields(m, ['t', 'id', 'cells']) &&
+    onlyFields(m, ['t', 'id', 'cells', 'fast']) &&
     typeof m.id === 'string' &&
+    (m.fast === undefined || typeof m.fast === 'boolean') &&
     m.id.length <= 32 &&
     (m.id === 'custom'
       ? Array.isArray(m.cells) && m.cells.length <= GRID_SIZE * GRID_SIZE

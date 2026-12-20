@@ -100,6 +100,8 @@ export const es = Object.freeze({
     patternLabel: 'Figura',
     prizeLabel: 'Premio',
     noPrize: 'Sin premio (¡por la gloria!)',
+    prizeHidden: '🎁 ¡Es sorpresa! Se sabrá cuando alguien gane.',
+    fastPlay: (/** @type {string} */ letter) => `⚡ Jugada rápida: solo salen bolas de la ${letter}.`,
     previewLabel: (/** @type {string} */ name) => `Figura: ${name}`,
     targetHint: 'Las casillas resaltadas son las que cuentan para la figura.',
   },
@@ -230,6 +232,7 @@ export const es = Object.freeze({
     bad_pattern: 'Esa figura no es válida. Marca al menos una casilla además del centro.',
     bad_prize: 'Ese premio no existe.',
     prize_text_invalid: 'El premio debe tener entre 1 y 80 caracteres, sin < ni >.',
+    auto_mark_off: 'El anfitrión no ha permitido el marcado automático.',
     generic: 'Algo salió mal. Inténtalo de nuevo.',
   },
 
@@ -271,6 +274,9 @@ export const es = Object.freeze({
     maxCardsLabel: 'Cartones por jugador (máximo)',
     ballSecondsLabel: 'Segundos que se ve la bola',
     showHistoryLabel: 'Los jugadores ven las bolas que han salido',
+    allowAutoMarkLabel: 'Los jugadores pueden marcar automáticamente',
+    showPrizeLabel: 'Los jugadores ven el premio (si no, es sorpresa hasta que alguien gane)',
+    fastPlayLabel: (/** @type {string} */ letter) => `Jugada rápida: solo salen bolas de la ${letter}`,
 
     gameTitle: 'Partida',
     startRound: 'Empezar ronda',
@@ -280,7 +286,7 @@ export const es = Object.freeze({
     undoConfirm: (/** @type {string} */ label) => `¿Devolver la bola ${label} al bombo? Se quitará de las marcas de todos.`,
     cancelRound: 'Anular ronda',
     cancelConfirm: '¿Anular la ronda? Se borran las bolas y las marcas, y se vuelve a la sala de espera (los cartones se conservan).',
-    ballCount: (/** @type {number} */ n) => `Bola ${n} de 75`,
+    ballCount: (/** @type {number} */ n, /** @type {number} */ total) => `Bola ${n} de ${total}`,
     noBallsYet: 'Todavía no ha salido ninguna bola.',
     cardCount: (/** @type {number} */ n) => (n === 1 ? '1 cartón' : `${n} cartones`),
 

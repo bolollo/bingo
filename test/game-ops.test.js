@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { startRound, cancelRound, drawBall, undoBall, markCell, setAutoMark, remainingBalls } from '../src/game-ops.js';
+import { startRound, cancelRound, drawBall, undoBall, markCell, setAutoMark, remainingBalls, catchUpAutoMark } from '../src/game-ops.js';
+import { ballPool } from '../public/js/shared/patterns.js';
 import { ERR } from '../public/js/shared/protocol.js';
 import { MIN_DRAW_GAP_MS } from '../public/js/shared/constants.js';
 import { randomInt } from '../src/random.js';
@@ -34,6 +35,7 @@ beforeEach(() => {
       b1: { id: 'b1', ownerId: 'beto', grid: G.map((r) => r.map((v) => (v === 1 ? 6 : v))), marks: [] },
     },
     players: { ana: {}, beto: { autoMark: true } },
+    settings: { allowAutoMark: true },
   };
 });
 
@@ -157,18 +159,66 @@ describe('setAutoMark', () => {
     drawExact(1);
     drawExact(70);
     drawExact(65);
-    expect(setAutoMark(g, 'ana', true)).toEqual({ cardsChanged: true });
+    expect(setAutoMark(g, 'ana', true)).toEqual({ ok: true, cardsChanged: true });
     expect(g.cards.a1.marks.sort((a, b) => a - b)).toEqual([1, 65]);
     expect(g.players.ana.autoMark).toBe(true);
     expect(g.cards.b1.marks).toEqual([65]); // beto ya lo tenía; no se toca de más
   });
 
   it('desactivarlo no borra marcas; en el lobby solo guarda la preferencia', () => {
-    expect(setAutoMark(g, 'ana', true)).toEqual({ cardsChanged: false });
+    expect(setAutoMark(g, 'ana', true)).toEqual({ ok: true, cardsChanged: false });
     startRound(g);
     drawExact(1);
     setAutoMark(g, 'ana', false);
     expect(g.cards.a1.marks).toEqual([1]);
-    expect(setAutoMark(g, 'nadie', true)).toEqual({ cardsChanged: false });
+    expect(setAutoMark(g, 'nadie', true)).toEqual({ ok: true, cardsChanged: false });
   });
 });
+
+describe('marcado automático según el anfitrión', () => {
+  it('si no lo permite: no se puede activar y quien lo tenía no marca solo', () => {
+    g.settings.allowAutoMark = false;
+    expect(setAutoMark(g, 'ana', true)).toEqual({ ok: false, code: ERR.AUTO_MARK_OFF });
+    expect(g.players.ana.autoMark).toBeUndefined();
+    expect(setAutoMark(g, 'beto', false).ok).toBe(true); // desactivar siempre se puede
+    g.players.beto.autoMark = true;
+    startRound(g);
+    drawExact(65);
+    expect(g.cards.b1.marks).toEqual([]);
+  });
+
+  it('al permitirlo a mitad de ronda se ponen al día quienes lo tenían activado', () => {
+    g.settings.allowAutoMark = false;
+    startRound(g);
+    drawExact(65);
+    drawExact(70);
+    g.settings.allowAutoMark = true;
+    expect([...catchUpAutoMark(g)]).toEqual(['beto']);
+    expect(g.cards.b1.marks).toEqual([65]);
+    expect(g.cards.a1.marks).toEqual([]);
+  });
+});
+
+describe('jugada rápida (solo bolas de una letra)', () => {
+  it('ballPool: solo en figuras de una columna con fast', () => {
+    expect(ballPool({ id: 'col-g', fast: true })).toEqual(Array.from({ length: 15 }, (_, i) => 46 + i));
+    expect(ballPool({ id: 'col-b', fast: true })?.at(-1)).toBe(15);
+    expect(ballPool({ id: 'col-g', fast: false })).toBeNull();
+    expect(ballPool({ id: 'col-g' })).toBeNull();
+    expect(ballPool({ id: 'tree', fast: true })).toBeNull();
+  });
+
+  it('solo salen bolas de la G y se acaban a las 15', () => {
+    startRound(g);
+    const pool = ballPool({ id: 'col-g', fast: true });
+    for (let i = 0; i < 15; i++) {
+      const r = drawBall(g, t, randomInt, pool);
+      t += 3000;
+      expect(r.ok).toBe(true);
+      expect(r.ball >= 46 && r.ball <= 60).toBe(true);
+    }
+    expect(new Set(g.balls).size).toBe(15);
+    expect(drawBall(g, t, randomInt, pool)).toEqual({ ok: false, code: ERR.NO_BALLS_LEFT });
+  });
+});
+

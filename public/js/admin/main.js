@@ -7,11 +7,12 @@ import { RoomSocket } from '../net/socket.js';
 import { applyI18n } from '../ui/i18n-dom.js';
 import { renderPlayerList } from '../ui/player-list.js';
 import { createCardsPanel } from '../ui/cards-panel.js';
-import { MAX_BALL_SECONDS, MAX_CARDS_LIMIT, MIN_BALL_SECONDS, MIN_DRAW_GAP_MS, SPIN_MS, letterFor } from '../shared/constants.js';
+import { MAX_BALL_SECONDS, MAX_CARDS_LIMIT, MIN_BALL_SECONDS, MIN_DRAW_GAP_MS, SPIN_MS, TOTAL_BALLS, letterFor } from '../shared/constants.js';
 import { createDrum, renderBall } from '../ui/drum.js';
 import { createBoard } from '../ui/board.js';
 import { createVoice } from '../ui/voice.js';
 import { createSetupBox } from './setup-box.js';
+import { ballPool } from '../shared/patterns.js';
 import { clearAdmin, loadAdmin, loadAdminRoom, saveAdmin, saveAdminRoom } from './session.js';
 
 /** @param {string} id */
@@ -53,6 +54,8 @@ const ui = {
   paneCards: $('pane-cards'),
   ballSeconds: /** @type {HTMLSelectElement} */ ($('ball-seconds')),
   showHistory: /** @type {HTMLInputElement} */ ($('show-history')),
+  allowAutoMark: /** @type {HTMLInputElement} */ ($('allow-auto-mark')),
+  showPrize: /** @type {HTMLInputElement} */ ($('show-prize')),
   gameStatus: $('game-status'),
   gameLobby: $('game-lobby'),
   gameRunning: $('game-running'),
@@ -80,7 +83,7 @@ const board = createBoard($('board'));
 const setupBox = createSetupBox($('setup-box'), { send: (msg) => app.socket?.send(msg) });
 
 /** Estado de la partida que ve el anfitrión (siempre con historial). */
-const game = { status: 'lobby', round: 0, displayMs: 6000, /** @type {number[]} */ history: [] };
+const game = { status: 'lobby', round: 0, displayMs: 6000, total: TOTAL_BALLS, /** @type {number[]} */ history: [] };
 /** @type {ReturnType<typeof setTimeout> | undefined} */
 let drawCooldown;
 
@@ -96,7 +99,7 @@ function renderGame() {
         : game.status === 'round_over'
           ? es.game.statusOver(game.round)
           : es.game.statusLobby;
-  ui.ballCount.textContent = game.history.length ? es.admin.ballCount(game.history.length) : '';
+  ui.ballCount.textContent = game.history.length ? es.admin.ballCount(game.history.length, game.total) : '';
   ui.historyEmpty.hidden = game.history.length > 0;
   ui.historyList.replaceChildren(
     ...[...game.history].reverse().map((b) => {
@@ -274,6 +277,8 @@ function onMessage(msg) {
       ui.maxCards.value = String(msg.settings.maxCardsPerPlayer);
       ui.ballSeconds.value = String(msg.settings.ballDisplaySeconds);
       ui.showHistory.checked = msg.settings.showHistoryToPlayers;
+      ui.allowAutoMark.checked = msg.settings.allowAutoMark;
+      ui.showPrize.checked = msg.settings.showPrizeToPlayers;
       renderHost();
       renderPlayers(msg.players);
       cardsPanel.update({
@@ -281,8 +286,10 @@ function onMessage(msg) {
         maxCards: msg.settings.maxCardsPerPlayer,
         status: msg.room.status,
         autoMark: msg.prefs.autoMark,
+        allowAutoMark: msg.settings.allowAutoMark,
         pattern: msg.setup.pattern,
       });
+      game.total = ballPool(msg.setup.pattern)?.length ?? TOTAL_BALLS;
       setupBox.update(msg.setup, msg.room.status);
       game.status = msg.room.status;
       game.round = msg.room.round;
@@ -319,7 +326,7 @@ function onMessage(msg) {
 
 /** @param {string} code @param {{ row: number, col: number }} [cell] @param {string} [cardId] */
 function onError(code, cell, cardId) {
-  if (code.startsWith('card') || code === ERR.HOST_NOT_PLAYING || code === ERR.NOT_CALLED) {
+  if (code.startsWith('card') || code === ERR.HOST_NOT_PLAYING || code === ERR.NOT_CALLED || code === ERR.AUTO_MARK_OFF) {
     return cardsPanel.showError(code, cell, cardId);
   }
   if ([ERR.BAD_PATTERN, ERR.BAD_PRIZE, ERR.PRIZE_TEXT_INVALID].includes(code)) {
@@ -410,6 +417,12 @@ ui.maxCards.addEventListener('change', () => {
 });
 ui.ballSeconds.addEventListener('change', () => {
   app.socket?.send({ t: C2S.SETTINGS_UPDATE, ballDisplaySeconds: Number(ui.ballSeconds.value) });
+});
+ui.allowAutoMark.addEventListener('change', () => {
+  app.socket?.send({ t: C2S.SETTINGS_UPDATE, allowAutoMark: ui.allowAutoMark.checked });
+});
+ui.showPrize.addEventListener('change', () => {
+  app.socket?.send({ t: C2S.SETTINGS_UPDATE, showPrizeToPlayers: ui.showPrize.checked });
 });
 ui.showHistory.addEventListener('change', () => {
   app.socket?.send({ t: C2S.SETTINGS_UPDATE, showHistoryToPlayers: ui.showHistory.checked });

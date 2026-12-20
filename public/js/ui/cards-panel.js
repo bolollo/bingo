@@ -36,8 +36,8 @@ function button(text, variant = '') {
  * @param {{ send: (msg: object) => void }} io
  */
 export function createCardsPanel(container, { send }) {
-  /** @type {{ cards: PublicCard[], maxCards: number, status: string, autoMark: boolean, pattern: { id: string, cells?: number[] } | null }} */
-  const data = { cards: [], maxCards: 4, status: 'lobby', autoMark: false, pattern: null };
+  /** @type {{ cards: PublicCard[], maxCards: number, status: string, autoMark: boolean, allowAutoMark: boolean, pattern: { id: string, cells?: number[] } | null }} */
+  const data = { cards: [], maxCards: 4, status: 'lobby', autoMark: false, allowAutoMark: false, pattern: null };
   const isLocked = () => data.status !== 'lobby';
   const isPlaying = () => data.status === 'playing' || data.status === 'paused';
   /** Estado del editor. */
@@ -117,6 +117,9 @@ export function createCardsPanel(container, { send }) {
     lockedNote.textContent = n > 0 ? es.cards.locked : es.cards.lockedNoCards;
     emptyNote.hidden = n > 0 || locked;
     autoInput.checked = data.autoMark;
+    // El interruptor solo aparece si el anfitrión permite el marcado automático.
+    autoLabel.hidden = !data.allowAutoMark;
+    autoHint.hidden = !data.allowAutoMark;
 
     // Conservar la posición del carrusel al volver a pintar (cada marca repinta).
     const scroll = carousel.scrollLeft;
@@ -317,7 +320,7 @@ export function createCardsPanel(container, { send }) {
 
   return {
     /**
-     * @param {{ cards?: PublicCard[], maxCards?: number, status?: string, autoMark?: boolean, pattern?: { id: string, cells?: number[] } }} next
+     * @param {{ cards?: PublicCard[], maxCards?: number, status?: string, autoMark?: boolean, allowAutoMark?: boolean, pattern?: { id: string, cells?: number[] } }} next
      */
     update(next) {
       const cardsChanged = next.cards !== undefined;

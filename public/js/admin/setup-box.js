@@ -3,8 +3,8 @@
 // personalizada) y selector de premio (catálogo, propio, sorpresa o ninguno). El servidor valida todo.
 import { es } from '../i18n/es.js';
 import { C2S } from '../shared/protocol.js';
-import { GRID_SIZE } from '../shared/constants.js';
-import { CATEGORIES, CUSTOM_ID, FREE_INDEX, PATTERNS } from '../shared/patterns.js';
+import { GRID_SIZE, LETTERS } from '../shared/constants.js';
+import { CATEGORIES, CUSTOM_ID, FREE_INDEX, PATTERNS, columnOf } from '../shared/patterns.js';
 import { PRIZES, PRIZE_CATEGORIES, PRIZE_TEXT_MAX } from '../shared/prizes.js';
 import { createPatternPreview } from '../ui/pattern-view.js';
 
@@ -66,6 +66,14 @@ export function createSetupBox(container, { send }) {
   patternField.append(el('span', 'field__label', es.admin.patternSelectLabel), patternSelect);
   const previewBox = el('div', 'setup-box__preview');
   const preview = createPatternPreview(previewBox);
+
+  // Jugada rápida: solo en figuras de una letra (columna B, I, N, G u O). Marcada por defecto.
+  const fastLabel = /** @type {HTMLLabelElement} */ (el('label', 'switch switch--small'));
+  const fastInput = /** @type {HTMLInputElement} */ (el('input'));
+  fastInput.type = 'checkbox';
+  fastInput.id = 'fast-play';
+  const fastText = el('span');
+  fastLabel.append(fastInput, fastText);
 
   const editor = el('div', 'pattern-editor');
   editor.id = 'pattern-editor';
@@ -131,7 +139,7 @@ export function createSetupBox(container, { send }) {
 
   const patternRow = el('div', 'setup-box__pattern');
   patternRow.append(patternField, previewBox);
-  box.append(title, hint, patternRow, editor, prizeField, ownForm, surpriseBtn, error);
+  box.append(title, hint, patternRow, fastLabel, editor, prizeField, ownForm, surpriseBtn, error);
   container.replaceChildren(box);
 
   // ── Pintado ──
@@ -159,6 +167,14 @@ export function createSetupBox(container, { send }) {
     editor.hidden = patternSelect.value !== CUSTOM_ID || locked();
     renderEditor();
 
+    const col = columnOf(patternSelect.value);
+    fastLabel.hidden = col === null;
+    if (col !== null) {
+      fastText.textContent = es.admin.fastPlayLabel(LETTERS[col]);
+      fastInput.checked = server.pattern.id === patternSelect.value ? server.pattern.fast !== false : true;
+    }
+    fastInput.disabled = locked();
+
     if (!draft.prize) {
       const p = server.prize;
       prizeSelect.value = !p ? PRIZE_NONE : p.kind === 'catalog' ? p.id : PRIZE_OWN;
@@ -182,6 +198,9 @@ export function createSetupBox(container, { send }) {
     }
     draft.pattern = false;
     act({ t: C2S.PATTERN_SET, id: patternSelect.value });
+  });
+  fastInput.addEventListener('change', () => {
+    act({ t: C2S.PATTERN_SET, id: patternSelect.value, fast: fastInput.checked });
   });
   applyBtn.addEventListener('click', () => {
     draft.pattern = false;

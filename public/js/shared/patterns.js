@@ -2,7 +2,7 @@
 // Catálogo de figuras y su evaluación. Lógica pura (servidor y cliente).
 // Casillas como índice 0-24 (fila * 5 + columna). El centro (12) es libre: cuenta siempre como marcado.
 // Los nombres visibles están en i18n/es.js (patterns.names[id]).
-import { CENTER, GRID_SIZE } from './constants.js';
+import { CENTER, COLUMN_RANGES, GRID_SIZE } from './constants.js';
 
 /** @typedef {number[]} Cells */
 /**
@@ -97,7 +97,7 @@ export function normalizeCustomCells(cells) {
 
 /**
  * Figura de la ronda tal como se guarda: del catálogo (solo id) o personalizada (id + casillas).
- * @param {{ id: string, cells?: Cells }} ref
+ * @param {{ id: string, cells?: Cells, fast?: boolean }} ref
  * @returns {Pattern | null}
  */
 export function resolvePattern(ref) {
@@ -176,3 +176,29 @@ export function previewFrames(pattern) {
     }
   }
 }
+
+/** Figuras de una sola columna (col-b … col-o): admiten "jugada rápida". */
+const COLUMN_IDS = ['col-b', 'col-i', 'col-n', 'col-g', 'col-o'];
+
+/**
+ * Columna (0-4) de una figura de una letra, o null si no lo es.
+ * @param {string} id
+ */
+export const columnOf = (id) => {
+  const i = COLUMN_IDS.indexOf(id);
+  return i < 0 ? null : i;
+};
+
+/**
+ * Bolas que pueden salir con esta figura: solo las de su letra si es una jugada rápida;
+ * si no, null (las 75).
+ * @param {{ id: string, fast?: boolean } | null | undefined} ref
+ * @returns {number[] | null}
+ */
+export function ballPool(ref) {
+  const col = ref?.fast ? columnOf(ref.id) : null;
+  if (col === null) return null;
+  const [lo, hi] = COLUMN_RANGES[col];
+  return Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
+}
+

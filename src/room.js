@@ -12,7 +12,8 @@ import {
   addManualCard, addMixedCard, addRandomCards, cardCounts, publicCards, regenerateCard, removeCard, removePlayerCards,
 } from './card-ops.js';
 import { DEFAULT_BALL_SECONDS, DEFAULT_MAX_CARDS, SPIN_MS } from '../public/js/shared/constants.js';
-import { cancelRound, drawBall, markCell, setAutoMark, startRound, undoBall } from './game-ops.js';
+import { cancelRound, catchUpAutoMark, drawBall, markCell, setAutoMark, startRound, undoBall } from './game-ops.js';
+import { ballPool } from '../public/js/shared/patterns.js';
 import { setPattern, setPrize } from './round-setup.js';
 import { DEFAULT_PATTERN_ID } from '../public/js/shared/patterns.js';
 
@@ -23,6 +24,8 @@ import { DEFAULT_PATTERN_ID } from '../public/js/shared/patterns.js';
  * @property {number} maxCardsPerPlayer
  * @property {number} ballDisplaySeconds    segundos que se ve la bola grande
  * @property {boolean} showHistoryToPlayers si los jugadores reciben el historial de bolas
+ * @property {boolean} allowAutoMark        si los jugadores pueden activar el marcado automático
+ * @property {boolean} showPrizeToPlayers   si los jugadores ven el premio antes de que haya ganador
  */
 
 /**
@@ -60,6 +63,8 @@ const DEFAULT_SETTINGS = Object.freeze({
   maxCardsPerPlayer: DEFAULT_MAX_CARDS,
   ballDisplaySeconds: DEFAULT_BALL_SECONDS,
   showHistoryToPlayers: false,
+  allowAutoMark: false,
+  showPrizeToPlayers: false,
 });
 /** @type {import('./card-ops.js').CardCtx} */
 const CARD_CTX = { randInt: randomInt, newId: newCardId };
@@ -400,12 +405,17 @@ export class BingoRoom extends DurableObject {
    */
   async onSettings(_ws, msg) {
     const room = this.state();
-    for (const key of /** @type {const} */ (['maxCardsPerPlayer', 'ballDisplaySeconds', 'showHistoryToPlayers'])) {
+    const keys = /** @type {const} */ (['maxCardsPerPlayer', 'ballDisplaySeconds', 'showHistoryToPlayers', 'allowAutoMark', 'showPrizeToPlayers']);
+    const wasAuto = room.settings.allowAutoMark;
+    for (const key of keys) {
       if (msg[key] !== undefined) /** @type {any} */ (room.settings)[key] = msg[key];
     }
+    // Permitirlo a mitad de ronda pone al día a quien ya lo tenía activado.
+    const changed = !wasAuto && room.settings.allowAutoMark ? catchUpAutoMark(room) : new Set();
     await this.save();
     // Los cartones que ya existen se conservan aunque el nuevo límite sea menor; solo impide añadir más.
     this.broadcastState();
+    for (const owner of changed) this.sendCards(owner);
   }
 
   /** Estado completo y personalizado a cada socket identificado. */
@@ -432,7 +442,7 @@ export class BingoRoom extends DurableObject {
   /** @param {WebSocket} ws */
   async onDraw(ws) {
     const room = this.state();
-    const r = drawBall(room, Date.now(), randomInt);
+    const r = drawBall(room, Date.now(), randomInt, ballPool(room.pattern));
     if (!r.ok) return this.sendError(ws, r.code);
     await this.save();
     // Todos reciben la bola a la vez y reproducen el mismo giro antes de verla.
@@ -469,9 +479,10 @@ export class BingoRoom extends DurableObject {
    * @param {SocketInfo} info
    * @param {{ autoMark: boolean }} msg
    */
-  async onPrefs(_ws, info, msg) {
+  async onPrefs(ws, info, msg) {
     const owner = /** @type {string} */ (info.playerId);
     const r = setAutoMark(this.state(), owner, msg.autoMark);
+    if (!r.ok) return this.sendError(ws, r.code);
     await this.save();
     for (const s of this.socketsOf(owner)) this.send(s, { t: S2C.STATE, ...this.stateBody(this.infoOf(s).role ?? 'player', owner) });
     if (r.cardsChanged) this.sendCards(owner);
@@ -544,11 +555,20 @@ export class BingoRoom extends DurableObject {
       players: this.playerList(),
       settings: isAdmin
         ? { ...s }
-        : { maxCardsPerPlayer: s.maxCardsPerPlayer, ballDisplaySeconds: s.ballDisplaySeconds, showHistoryToPlayers: s.showHistoryToPlayers },
+        : {
+            maxCardsPerPlayer: s.maxCardsPerPlayer,
+            ballDisplaySeconds: s.ballDisplaySeconds,
+            showHistoryToPlayers: s.showHistoryToPlayers,
+            allowAutoMark: s.allowAutoMark,
+          },
       cards: playerId ? publicCards(room, playerId) : [],
       prefs: { autoMark: Boolean(playerId && room.players[playerId]?.autoMark) },
-      // Figura y premio de la ronda: los ven todos.
-      setup: { pattern: room.pattern, prize: room.prize },
+      // La figura la ven todos. El premio, solo el admin o si el admin lo permite: si no, al jugador
+      // solo le llega que hay un premio sorpresa (el texto no sale del servidor).
+      setup: {
+        pattern: room.pattern,
+        prize: isAdmin || s.showPrizeToPlayers || !room.prize ? room.prize : { kind: 'hidden' },
+      },
       game: {
         count: room.balls.length,
         // Cuánto hace de la última bola (calculado aquí para no depender del reloj del cliente).

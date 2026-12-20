@@ -1,12 +1,12 @@
 // @ts-check
 // Mini-cuadrícula de la figura de la ronda y caja "Esta ronda" (figura + premio).
-import { GRID_SIZE } from '../shared/constants.js';
-import { FREE_INDEX, previewFrames, resolvePattern } from '../shared/patterns.js';
+import { GRID_SIZE, LETTERS } from '../shared/constants.js';
+import { FREE_INDEX, columnOf, previewFrames, resolvePattern } from '../shared/patterns.js';
 import { getPrize } from '../shared/prizes.js';
 import { es } from '../i18n/es.js';
 
-/** @typedef {{ id: string, cells?: number[] }} PatternRef */
-/** @typedef {{ kind: 'catalog', id: string } | { kind: 'custom', text: string } | null} Prize */
+/** @typedef {{ id: string, cells?: number[], fast?: boolean }} PatternRef */
+/** @typedef {{ kind: 'catalog', id: string } | { kind: 'custom', text: string } | { kind: 'hidden' } | null} Prize */
 /** @typedef {{ pattern: PatternRef, prize: Prize }} RoundSetup */
 
 const FRAME_MS = 1100;
@@ -19,6 +19,7 @@ export const patternName = (ref) =>
 /** Texto del premio (con emoji si es del catálogo). Se pinta siempre con textContent. @param {Prize} prize */
 export function prizeText(prize) {
   if (!prize) return es.round.noPrize;
+  if (prize.kind === 'hidden') return es.round.prizeHidden;
   if (prize.kind === 'custom') return prize.text;
   const item = getPrize(prize.id);
   const text = /** @type {Record<string, string>} */ (es.prizes.items)[prize.id];
@@ -97,9 +98,11 @@ export function createRoundInfo(container) {
   title.textContent = es.round.title;
   const pattern = document.createElement('p');
   pattern.className = 'round-info__pattern';
+  const fast = document.createElement('p');
+  fast.className = 'round-info__fast';
   const prize = document.createElement('p');
   prize.className = 'round-info__prize';
-  text.append(title, pattern, prize);
+  text.append(title, pattern, fast, prize);
   box.append(preview, text);
   container.replaceChildren(box);
   const mini = createPatternPreview(preview);
@@ -109,6 +112,9 @@ export function createRoundInfo(container) {
     update(setup) {
       mini.set(setup.pattern);
       pattern.textContent = `${es.round.patternLabel}: ${patternName(setup.pattern)}`;
+      const col = setup.pattern.fast ? columnOf(setup.pattern.id) : null;
+      fast.hidden = col === null;
+      fast.textContent = col === null ? '' : es.round.fastPlay(LETTERS[col]);
       prize.textContent = `${es.round.prizeLabel}: ${prizeText(setup.prize)}`;
     },
   };

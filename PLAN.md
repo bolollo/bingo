@@ -18,7 +18,7 @@ Un bingo online, gratuito y de temática navideña venezolana, para que una fami
 | Jugadores | Sin cuenta. Nombre único por sala (sin distinguir mayúsculas). Token en `localStorage` para reconectar |
 | Aforo | Sin tope duro; objetivo cómodo ~100 por sala. Tope configurable (por defecto 100) |
 | Cartones | Máx. por jugador configurable por el admin (defecto 4). Se eligen **antes** de que empiece la ronda y quedan bloqueados mientras dura |
-| Marcado | Manual (solo números ya cantados). Opción por jugador de marcado automático |
+| Marcado | Manual (solo números ya cantados). Opción por jugador de marcado automático, si el admin la permite |
 | Bolas | Se ve la bola grande unos segundos (defecto 6 s, el admin puede ajustar entre 3 y 15). Luego se oculta. Los jugadores no ven el historial salvo que el admin lo active |
 | Bingo | Siempre manual: botón del jugador → partida en pausa → el servidor calcula → el admin valida |
 | Voz sintética | Opcional, **desactivada por defecto**, y es una preferencia de cada dispositivo. El anfitrión canta en la videollamada |
@@ -209,6 +209,8 @@ El servidor envía a cada jugador **solo**: su estado, sus cartones y marcas, la
 - [x] Selector de figura con mini-vista previa y **editor de figura personalizada**.
 - [x] `shared/prizes.js` con el catálogo (3.7), selector, texto libre y "premio sorpresa".
 - [x] Mostrar la figura y el premio a todos los jugadores (y resaltar en el cartón las casillas que cuentan).
+
+- [x] Ajustes pedidos por el usuario tras probar la fase: el admin permite (o no) el marcado automático; el premio es sorpresa para los jugadores salvo que el admin lo muestre; **jugada rápida** en figuras de una columna (solo salen bolas de esa letra, casilla marcada por defecto).
 
 **Aceptación:** cada figura del catálogo se evalúa correctamente en los tests; el admin cambia figura y premio entre rondas.
 

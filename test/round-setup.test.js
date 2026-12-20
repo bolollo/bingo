@@ -18,6 +18,16 @@ describe('setPattern', () => {
     expect(room.pattern).toEqual({ id: 'custom', cells: [0, 4] });
   });
 
+  it('jugada rápida: las figuras de una letra la traen activada salvo fast: false', () => {
+    expect(setPattern(room, { id: 'col-g' }).ok).toBe(true);
+    expect(room.pattern).toEqual({ id: 'col-g', fast: true });
+    expect(setPattern(room, { id: 'col-g', fast: false }).ok).toBe(true);
+    expect(room.pattern).toEqual({ id: 'col-g', fast: false });
+    expect(setPattern(room, { id: 'tree', fast: true })).toEqual({ ok: false, code: ERR.BAD_PATTERN });
+    expect(setPattern(room, { id: 'any-col', fast: true })).toEqual({ ok: false, code: ERR.BAD_PATTERN });
+    expect(room.pattern).toEqual({ id: 'col-g', fast: false });
+  });
+
   it('rechaza figuras desconocidas o personalizadas inválidas sin tocar la actual', () => {
     expect(setPattern(room, { id: 'pirata' })).toEqual({ ok: false, code: ERR.BAD_PATTERN });
     expect(setPattern(room, { id: 'custom', cells: [12] })).toEqual({ ok: false, code: ERR.BAD_PATTERN });

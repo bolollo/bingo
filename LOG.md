@@ -6,7 +6,7 @@
 ## Estado actual (actualizar siempre)
 
 - **Fase en curso:** Fase 5 terminada, pendiente de aprobación del usuario
-- **Último paso completado:** Figuras y premios (Fase 5)
+- **Último paso completado:** Figuras y premios (Fase 5) + ajustes del usuario (marcado automático, premio sorpresa, jugada rápida)
 - **Siguiente paso:** Fase 6 — Cantar bingo, validación y ganadores (tras la aprobación)
 - **¿Funciona `npm run dev`?** Sí
 - **Problemas conocidos:** ninguno
@@ -469,4 +469,33 @@
 
 **Siguiente paso recomendado:**
 - Tras la aprobación del usuario, empezar la **Fase 6**: cantar bingo, validación y ganadores.
+
+## [2026-12-20] Fase 5 (ajustes) — Marcado automático, premio sorpresa y jugada rápida
+**Agente/herramienta:** Claude Code (Claude Opus 5.5)
+
+**Qué se hizo** (a petición del usuario, tras probar la Fase 5 y antes de la 6):
+- **Marcado automático controlado por el anfitrión:** ajuste nuevo `allowAutoMark` (apagado por defecto). Si está apagado, el jugador no ve el interruptor, `prefs {autoMark: true}` devuelve `auto_mark_off` y el servidor no marca nada solo. Si el anfitrión lo permite, cada jugador decide. Permitirlo a mitad de ronda pone al día a quien ya lo tenía activado.
+- **Premio sorpresa:** ajuste nuevo `showPrizeToPlayers` (apagado por defecto). Si está apagado, el servidor envía a los jugadores `{kind: 'hidden'}` en lugar del premio: el texto no sale del servidor. El jugador ve "🎁 ¡Es sorpresa! Se sabrá cuando alguien gane." El anfitrión lo ve siempre.
+- **Jugada rápida:** en las figuras Columna B, I, N, G u O, casilla "Jugada rápida: solo salen bolas de la G", marcada por defecto (`pattern.fast`). El servidor sortea solo entre las 15 bolas de esa letra. El jugador ve "⚡ Jugada rápida…" en "Esta ronda" y el panel cuenta "Bola N de 15". Como la figura no se cambia con la ronda en marcha, el bombo y la figura no se pueden desajustar.
+
+**Archivos modificados:** `src/game-ops.js` (`autoMarkAllowed`, `catchUpAutoMark`, `drawBall` con `pool`), `src/round-setup.js`, `src/room.js`, `public/js/shared/patterns.js` (`columnOf`, `ballPool`), `protocol.js`, `validate.js`, `public/js/ui/cards-panel.js`, `public/js/ui/pattern-view.js`, `public/js/admin/setup-box.js`, `public/js/admin/main.js`, `public/js/player/main.js`, `public/admin.html`, `public/js/i18n/es.js`, `public/css/base.css`, tests (`game-ops`, `round-setup`, `validate`), `AGENT.md` (§5, §10), `PLAN.md`.
+
+**Decisiones tomadas (y por qué):**
+- Si el anfitrión deja de permitir el marcado automático, la preferencia del jugador se guarda pero no actúa; al volver a permitirlo, se recupera sin que el jugador tenga que hacer nada.
+- Con premio oculto y "sin premio", el jugador ve "Sin premio" (no "sorpresa"): no tiene sentido crear expectativa.
+- La revelación del premio al haber ganador se hará en la Fase 6.
+
+**Cómo probarlo en local:**
+1. `npm test` → 187 en verde. Recargar panel y jugadores.
+2. Jugador: no aparece "Marcar automáticamente". Panel → Ajustes → "Los jugadores pueden marcar automáticamente" → al jugador le aparece el interruptor.
+3. Panel: elegir un premio. El jugador ve "🎁 ¡Es sorpresa!…". Activar "Los jugadores ven el premio" → lo ve.
+4. Panel: elegir "Columna G" → casilla "Jugada rápida" marcada; el jugador ve "⚡ Jugada rápida: solo salen bolas de la G". Empezar ronda y sacar bolas: todas del 46 al 60 y el panel cuenta "Bola N de 15". Anular, desmarcar la casilla, empezar otra vez: salen bolas de cualquier letra.
+
+**Resultado de tests:** pasan (11 archivos, 187 tests). 16 comprobaciones de extremo a extremo y prueba de interfaz en Chrome sin pantalla, sin errores de consola.
+
+**Pendiente / problemas conocidos:**
+- Propuesta del usuario para la Fase 6: **premios intermedios** en la misma ronda (p. ej. primero columna G con premio, y se sigue jugando a cartón lleno con las mismas bolas). Es posible; se decide al empezar la Fase 6.
+
+**Siguiente paso recomendado:**
+- Tras la aprobación del usuario, empezar la **Fase 6**.
 
