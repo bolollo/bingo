@@ -11,13 +11,16 @@ import { newCardId, newPlayerId, newPlayerToken, randomInt } from './random.js';
 import {
   addManualCard, addMixedCard, addRandomCards, cardCounts, publicCards, regenerateCard, removeCard, removePlayerCards,
 } from './card-ops.js';
-import { DEFAULT_MAX_CARDS } from '../public/js/shared/constants.js';
+import { DEFAULT_BALL_SECONDS, DEFAULT_MAX_CARDS, SPIN_MS } from '../public/js/shared/constants.js';
+import { cancelRound, drawBall, markCell, setAutoMark, startRound, undoBall } from './game-ops.js';
 
 /**
  * @typedef {Object} RoomSettings
  * @property {number} maxPlayers
  * @property {boolean} hostPlays
  * @property {number} maxCardsPerPlayer
+ * @property {number} ballDisplaySeconds    segundos que se ve la bola grande
+ * @property {boolean} showHistoryToPlayers si los jugadores reciben el historial de bolas
  */
 
 /**
@@ -31,6 +34,9 @@ import { DEFAULT_MAX_CARDS } from '../public/js/shared/constants.js';
  * @property {import('./players.js').Players} players
  * @property {Record<string, import('./card-ops.js').CardRecord>} cards
  * @property {number} cardSeq
+ * @property {number} round       número de ronda
+ * @property {number[]} balls     bolas cantadas en orden (las que quedan se deducen; nunca se envían)
+ * @property {number} lastDrawAt
  */
 
 /**
@@ -44,7 +50,13 @@ import { DEFAULT_MAX_CARDS } from '../public/js/shared/constants.js';
 /** @typedef {{ SESSION_SECRET?: string }} RoomEnv */
 
 const STORAGE_KEY = 'room';
-const DEFAULT_SETTINGS = Object.freeze({ maxPlayers: 100, hostPlays: false, maxCardsPerPlayer: DEFAULT_MAX_CARDS });
+const DEFAULT_SETTINGS = Object.freeze({
+  maxPlayers: 100,
+  hostPlays: false,
+  maxCardsPerPlayer: DEFAULT_MAX_CARDS,
+  ballDisplaySeconds: DEFAULT_BALL_SECONDS,
+  showHistoryToPlayers: false,
+});
 /** @type {import('./card-ops.js').CardCtx} */
 const CARD_CTX = { randInt: randomInt, newId: newCardId };
 /** @type {SocketInfo} */
@@ -73,6 +85,10 @@ export class BingoRoom extends DurableObject {
         saved.hostPlayerId ??= null;
         saved.cards ??= {};
         saved.cardSeq ??= 0;
+        saved.round ??= 0;
+        saved.balls ??= [];
+        saved.lastDrawAt ??= 0;
+        for (const c of Object.values(saved.cards)) c.marks ??= [];
       }
       this.room = saved ?? null;
     });
@@ -103,6 +119,9 @@ export class BingoRoom extends DurableObject {
         players: {},
         cards: {},
         cardSeq: 0,
+        round: 0,
+        balls: [],
+        lastDrawAt: 0,
       };
       await this.save();
       return Response.json({ code }, { status: 201 });
@@ -166,7 +185,19 @@ export class BingoRoom extends DurableObject {
           regenerateCard(room, owner, /** @type {string} */ (msg.cardId), CARD_CTX)
         );
       case C2S.SETTINGS_UPDATE:
-        return this.onSettings(ws, /** @type {{ maxCardsPerPlayer?: number }} */ (msg));
+        return this.onSettings(ws, /** @type {Partial<RoomSettings>} */ (msg));
+      case C2S.MARK:
+        return this.onMark(ws, info, /** @type {{ cardId: string, row: number, col: number, on: boolean }} */ (msg));
+      case C2S.PREFS:
+        return this.onPrefs(ws, info, /** @type {{ autoMark: boolean }} */ (msg));
+      case C2S.ROUND_START:
+        return this.onRoundChange(ws, startRound);
+      case C2S.ROUND_CANCEL:
+        return this.onRoundChange(ws, cancelRound);
+      case C2S.BALL_DRAW:
+        return this.onDraw(ws);
+      case C2S.BALL_UNDO:
+        return this.onUndo(ws);
       case C2S.PLAYER_KICK:
         return this.onKick(ws, /** @type {{ playerId: string }} */ (msg));
       case C2S.HOST_PLAY:
@@ -353,11 +384,13 @@ export class BingoRoom extends DurableObject {
 
   /**
    * @param {WebSocket} _ws
-   * @param {{ maxCardsPerPlayer?: number }} msg
+   * @param {Partial<RoomSettings>} msg
    */
   async onSettings(_ws, msg) {
     const room = this.state();
-    if (msg.maxCardsPerPlayer !== undefined) room.settings.maxCardsPerPlayer = msg.maxCardsPerPlayer;
+    for (const key of /** @type {const} */ (['maxCardsPerPlayer', 'ballDisplaySeconds', 'showHistoryToPlayers'])) {
+      if (msg[key] !== undefined) /** @type {any} */ (room.settings)[key] = msg[key];
+    }
     await this.save();
     // Los cartones que ya existen se conservan aunque el nuevo límite sea menor; solo impide añadir más.
     this.broadcastState();
@@ -368,6 +401,80 @@ export class BingoRoom extends DurableObject {
     for (const ws of this.ctx.getWebSockets()) {
       const { role, playerId } = this.infoOf(ws);
       if (role) this.send(ws, this.stateFor(role, playerId));
+    }
+  }
+
+  // ───────────── Ronda, sorteo y marcado ─────────────
+
+  /**
+   * @param {WebSocket} ws
+   * @param {(g: RoomState) => { ok: true } | { ok: false, code: string }} op
+   */
+  async onRoundChange(ws, op) {
+    const r = op(this.state());
+    if (!r.ok) return this.sendError(ws, r.code);
+    await this.save();
+    this.broadcastState();
+  }
+
+  /** @param {WebSocket} ws */
+  async onDraw(ws) {
+    const room = this.state();
+    const r = drawBall(room, Date.now(), randomInt);
+    if (!r.ok) return this.sendError(ws, r.code);
+    await this.save();
+    // Todos reciben la bola a la vez y reproducen el mismo giro antes de verla.
+    this.broadcast({ t: S2C.BALL_DRAWN, ball: r.ball, count: room.balls.length, spinMs: SPIN_MS });
+    for (const owner of r.changedOwners) this.sendCards(owner);
+  }
+
+  /** @param {WebSocket} ws */
+  async onUndo(ws) {
+    const room = this.state();
+    const r = undoBall(room);
+    if (!r.ok) return this.sendError(ws, r.code);
+    await this.save();
+    const last = room.balls.at(-1) ?? null;
+    this.broadcast({ t: S2C.BALL_UNDONE, ball: r.ball, count: room.balls.length, last });
+    for (const owner of r.changedOwners) this.sendCards(owner);
+  }
+
+  /**
+   * @param {WebSocket} ws
+   * @param {SocketInfo} info
+   * @param {{ cardId: string, row: number, col: number, on: boolean }} msg
+   */
+  async onMark(ws, info, msg) {
+    const owner = /** @type {string} */ (info.playerId);
+    const r = markCell(this.state(), owner, msg);
+    if (!r.ok) return this.sendError(ws, r.code, false, { cardId: msg.cardId, cell: { row: msg.row, col: msg.col } });
+    if (r.changed) await this.save();
+    this.sendCards(owner); // también si no cambió, para que el cliente quede igual que el servidor
+  }
+
+  /**
+   * @param {WebSocket} _ws
+   * @param {SocketInfo} info
+   * @param {{ autoMark: boolean }} msg
+   */
+  async onPrefs(_ws, info, msg) {
+    const owner = /** @type {string} */ (info.playerId);
+    const r = setAutoMark(this.state(), owner, msg.autoMark);
+    await this.save();
+    for (const s of this.socketsOf(owner)) this.send(s, { t: S2C.STATE, ...this.stateBody(this.infoOf(s).role ?? 'player', owner) });
+    if (r.cardsChanged) this.sendCards(owner);
+  }
+
+  /** Envía un mensaje a todos los sockets identificados. @param {object} obj */
+  broadcast(obj) {
+    const msg = JSON.stringify(obj);
+    for (const ws of this.ctx.getWebSockets()) {
+      if (!this.infoOf(ws).role) continue;
+      try {
+        ws.send(msg);
+      } catch {
+        // se limpiará en webSocketClose
+      }
     }
   }
 
@@ -408,14 +515,33 @@ export class BingoRoom extends DurableObject {
    * @param {string | null} playerId cuyos cartones se incluyen (el anfitrión, si juega)
    */
   stateFor(role, playerId) {
+    return { t: S2C.STATE, ...this.stateBody(role, playerId) };
+  }
+
+  /**
+   * @param {'player' | 'admin'} role
+   * @param {string | null} playerId
+   */
+  stateBody(role, playerId) {
     const room = this.state();
+    const isAdmin = role === 'admin';
+    const s = room.settings;
+    const lastBall = room.balls.at(-1);
     return {
-      t: S2C.STATE,
-      room: { code: room.code, status: room.status },
+      room: { code: room.code, status: room.status, round: room.round },
       players: this.playerList(),
-      settings:
-        role === 'admin' ? { ...room.settings } : { maxCardsPerPlayer: room.settings.maxCardsPerPlayer },
+      settings: isAdmin
+        ? { ...s }
+        : { maxCardsPerPlayer: s.maxCardsPerPlayer, ballDisplaySeconds: s.ballDisplaySeconds, showHistoryToPlayers: s.showHistoryToPlayers },
       cards: playerId ? publicCards(room, playerId) : [],
+      prefs: { autoMark: Boolean(playerId && room.players[playerId]?.autoMark) },
+      game: {
+        count: room.balls.length,
+        // Cuánto hace de la última bola (calculado aquí para no depender del reloj del cliente).
+        last: lastBall ? { ball: lastBall, agoMs: Math.max(0, Date.now() - room.lastDrawAt) } : null,
+        // El historial solo va al admin o si el admin lo permite.
+        ...(isAdmin || s.showHistoryToPlayers ? { history: [...room.balls] } : {}),
+      },
     };
   }
 

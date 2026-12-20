@@ -19,7 +19,6 @@ export const es = Object.freeze({
   lobby: {
     roomTitle: (/** @type {string} */ code) => `Sala ${code}`,
     hello: (/** @type {string} */ name) => `¡Hola, ${name}!`,
-    waiting: 'Esperando a que el anfitrión arranque la partida…',
     playersTitle: 'Jugadores',
     playersCount: (/** @type {number} */ on, /** @type {number} */ total) =>
       total === 1 ? `${on} de 1 conectado` : `${on} de ${total} conectados`,
@@ -44,7 +43,10 @@ export const es = Object.freeze({
     title: 'Mis cartones',
     count: (/** @type {number} */ n, /** @type {number} */ max) => `${n} de ${max}`,
     empty: 'Todavía no tienes cartones. ¡Pide unos al azar o arma el tuyo!',
-    locked: 'La ronda está en curso: tus cartones quedan bloqueados hasta la próxima.',
+    locked: 'La ronda está en curso: tus cartones quedan bloqueados hasta la próxima. ¡Toca los números que vayan saliendo!',
+    lockedNoCards: 'La ronda ya empezó. Prepárate: podrás pedir cartones para la siguiente.',
+    autoMark: 'Marcar automáticamente',
+    autoMarkHint: 'Si lo activas, tus cartones se marcan solos al salir cada número.',
     atLimit: (/** @type {number} */ max) => `Ya tienes los ${max} cartones permitidos.`,
     cardLabel: (/** @type {number} */ i) => `Cartón ${i}`,
     freeCell: 'Casilla libre',
@@ -70,6 +72,26 @@ export const es = Object.freeze({
     clearAll: 'Vaciar todo',
     cancel: 'Cancelar',
     saving: 'Guardando…',
+  },
+
+  game: {
+    statusLobby: 'Esperando a que el anfitrión arranque la partida…',
+    statusPlaying: (/** @type {number} */ round, /** @type {number} */ count) =>
+      `¡Ronda ${round} en marcha! ${count === 0 ? 'Todavía no ha salido ninguna bola.' : count === 1 ? 'Ha salido 1 bola.' : `Han salido ${count} bolas.`}`,
+    statusPaused: (/** @type {number} */ round) => `Ronda ${round} en pausa.`,
+    statusOver: (/** @type {number} */ round) => `Terminó la ronda ${round}.`,
+    ballLabel: (/** @type {string} */ letter, /** @type {number} */ n) => `${letter} ${n}`,
+    historyTitle: 'Han salido',
+    boardLabel: 'Tablero de bolas del 1 al 75',
+    boardCalled: (/** @type {number} */ n) => `${n}, cantada`,
+    voiceToggle: 'Voz que canta los números',
+    voiceUnsupported: 'Este navegador no tiene voz sintética.',
+  },
+
+  voice: {
+    enabled: 'Voz activada',
+    letters: { B: 'be', I: 'i', N: 'ene', G: 'ge', O: 'o' },
+    ball: (/** @type {string} */ letter, /** @type {number} */ n) => `${letter}, ${n}`,
   },
 
   /** Mensaje para cada código de error del servidor (ver shared/protocol.js). */
@@ -102,6 +124,12 @@ export const es = Object.freeze({
     card_repeated: 'Hay un número repetido en la misma columna.',
     card_incomplete: 'Faltan casillas por rellenar.',
     card_duplicate: 'Alguien de la sala ya tiene un cartón idéntico. Cambia algún número.',
+    round_running: 'Ya hay una ronda en marcha.',
+    round_not_running: 'No hay ninguna ronda en marcha.',
+    too_soon: 'Espera un momento: el bombo todavía está girando.',
+    no_balls_left: '¡Ya salieron las 75 bolas!',
+    nothing_to_undo: 'Todavía no ha salido ninguna bola.',
+    not_called: 'Ese número todavía no ha salido.',
     generic: 'Algo salió mal. Inténtalo de nuevo.',
   },
 
@@ -141,6 +169,19 @@ export const es = Object.freeze({
     tabCards: 'Mis cartones',
     settingsTitle: 'Ajustes de la sala',
     maxCardsLabel: 'Cartones por jugador (máximo)',
+    ballSecondsLabel: 'Segundos que se ve la bola',
+    showHistoryLabel: 'Los jugadores ven las bolas que han salido',
+
+    gameTitle: 'Partida',
+    startRound: 'Empezar ronda',
+    startHint: 'Al empezar, los cartones de todos quedan bloqueados hasta que termine la ronda.',
+    draw: 'Sacar bolita',
+    undo: 'Deshacer última bola',
+    undoConfirm: (/** @type {string} */ label) => `¿Devolver la bola ${label} al bombo? Se quitará de las marcas de todos.`,
+    cancelRound: 'Anular ronda',
+    cancelConfirm: '¿Anular la ronda? Se borran las bolas y las marcas, y se vuelve a la sala de espera (los cartones se conservan).',
+    ballCount: (/** @type {number} */ n) => `Bola ${n} de 75`,
+    noBallsYet: 'Todavía no ha salido ninguna bola.',
     cardCount: (/** @type {number} */ n) => (n === 1 ? '1 cartón' : `${n} cartones`),
 
     playersTitle: 'Jugadores',

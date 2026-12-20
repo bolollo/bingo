@@ -11,10 +11,16 @@ export const C2S = Object.freeze({
   CARDS_MANUAL: 'cards.manual',
   CARDS_REMOVE: 'cards.remove',
   CARDS_REGENERATE: 'cards.regenerate',
+  MARK: 'mark',
+  PREFS: 'prefs',
   // Admin
   PLAYER_KICK: 'player.kick',
   HOST_PLAY: 'host.play',
   SETTINGS_UPDATE: 'settings.update',
+  ROUND_START: 'round.start',
+  ROUND_CANCEL: 'round.cancel',
+  BALL_DRAW: 'ball.draw',
+  BALL_UNDO: 'ball.undo',
 });
 
 /** Mensajes servidor → cliente. */
@@ -23,6 +29,8 @@ export const S2C = Object.freeze({
   STATE: 'state',
   PLAYERS: 'players',
   CARDS: 'cards',
+  BALL_DRAWN: 'ball.drawn',
+  BALL_UNDONE: 'ball.undone',
   ERROR: 'error',
 });
 
@@ -57,6 +65,13 @@ export const ERR = Object.freeze({
   CARD_REPEATED: 'card_repeated',
   CARD_INCOMPLETE: 'card_incomplete',
   CARD_DUPLICATE: 'card_duplicate',
+  // Ronda y sorteo
+  ROUND_RUNNING: 'round_running',
+  ROUND_NOT_RUNNING: 'round_not_running',
+  TOO_SOON: 'too_soon',
+  NO_BALLS_LEFT: 'no_balls_left',
+  NOTHING_TO_UNDO: 'nothing_to_undo',
+  NOT_CALLED: 'not_called',
 });
 
 /** Ping/pong de mantenimiento: texto plano, lo contesta el runtime sin despertar a la sala. */

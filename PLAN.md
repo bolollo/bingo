@@ -194,12 +194,12 @@ El servidor envía a cada jugador **solo**: su estado, sus cartones y marcas, la
 
 ### Fase 4 — Bombo y sorteo
 **Objetivo:** se puede jugar cantando bolas.
-- [ ] `round.start`, `ball.draw` (aleatorio seguro, separación mínima), `ball.undo`.
-- [ ] Bombo animado (jaula giratoria con bolas-adorno; CSS/SVG/canvas) que gira al pulsar y suelta la bola; misma animación sincronizada en todos los clientes.
-- [ ] Bola grande visible `ballDisplaySeconds`, luego se oculta; el admin ve tablero 1-75 con las cantadas y el historial.
-- [ ] Marcado manual con validación del servidor y opción de marcado automático.
-- [ ] Voz sintética **opcional** (interruptor por dispositivo, apagado por defecto) con `speechSynthesis`.
-- [ ] Respeto de `prefers-reduced-motion`.
+- [x] `round.start`, `ball.draw` (aleatorio seguro, separación mínima), `ball.undo`.
+- [x] Bombo animado (jaula giratoria con bolas-adorno; CSS/SVG/canvas) que gira al pulsar y suelta la bola; misma animación sincronizada en todos los clientes.
+- [x] Bola grande visible `ballDisplaySeconds`, luego se oculta; el admin ve tablero 1-75 con las cantadas y el historial.
+- [x] Marcado manual con validación del servidor y opción de marcado automático.
+- [x] Voz sintética **opcional** (interruptor por dispositivo, apagado por defecto) con `speechSynthesis`.
+- [x] Respeto de `prefers-reduced-motion`.
 
 **Aceptación:** admin saca bolas, todos ven el giro y la bola; un jugador marca solo números cantados; recargar conserva marcas y estado.
 

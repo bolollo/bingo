@@ -8,7 +8,7 @@ import { COLUMN_RANGES, LETTERS } from '../shared/constants.js';
 import { checkGrid, emptyPartial, hasEmptyCells, isCenter } from '../shared/cards.js';
 import { renderCard } from './card-view.js';
 
-/** @typedef {{ id: string, grid: number[][] }} PublicCard */
+/** @typedef {{ id: string, grid: number[][], marks?: number[] }} PublicCard */
 /** @typedef {{ row: number, col: number }} Cell */
 
 /**
@@ -35,8 +35,10 @@ function button(text, variant = '') {
  * @param {{ send: (msg: object) => void }} io
  */
 export function createCardsPanel(container, { send }) {
-  /** @type {{ cards: PublicCard[], maxCards: number, locked: boolean }} */
-  const data = { cards: [], maxCards: 4, locked: false };
+  /** @type {{ cards: PublicCard[], maxCards: number, status: string, autoMark: boolean }} */
+  const data = { cards: [], maxCards: 4, status: 'lobby', autoMark: false };
+  const isLocked = () => data.status !== 'lobby';
+  const isPlaying = () => data.status === 'playing' || data.status === 'paused';
   /** Estado del editor. */
   const ed = {
     open: false,
@@ -58,6 +60,11 @@ export function createCardsPanel(container, { send }) {
   head.append(title, count);
 
   const lockedNote = el('p', 'note cards-panel__locked', es.cards.locked);
+  const autoLabel = /** @type {HTMLLabelElement} */ (el('label', 'switch'));
+  const autoInput = /** @type {HTMLInputElement} */ (el('input'));
+  autoInput.type = 'checkbox';
+  autoLabel.append(autoInput, el('span', '', es.cards.autoMark));
+  const autoHint = el('p', 'field__hint', es.cards.autoMarkHint);
   const emptyNote = el('p', 'note', es.cards.empty);
   const carousel = el('div', 'carousel');
   carousel.setAttribute('role', 'list');
@@ -95,25 +102,45 @@ export function createCardsPanel(container, { send }) {
   edActions.append(saveBtn, clearAllBtn, cancelBtn);
   editor.append(edTitle, edHint, edCard, picker, edError, edActions);
 
-  root.append(head, lockedNote, emptyNote, carousel, error, addZone, editor);
+  root.append(head, autoLabel, autoHint, lockedNote, emptyNote, carousel, error, addZone, editor);
   container.replaceChildren(root);
 
   // ── Pintado ──
   function render() {
+    const locked = isLocked();
+    const playing = isPlaying();
     const n = data.cards.length;
     const room = Math.max(0, data.maxCards - n);
     count.textContent = es.cards.count(n, data.maxCards);
-    lockedNote.hidden = !data.locked;
-    emptyNote.hidden = n > 0 || data.locked;
+    lockedNote.hidden = !locked;
+    lockedNote.textContent = n > 0 ? es.cards.locked : es.cards.lockedNoCards;
+    emptyNote.hidden = n > 0 || locked;
+    autoInput.checked = data.autoMark;
 
+    // Conservar la posición del carrusel al volver a pintar (cada marca repinta).
+    const scroll = carousel.scrollLeft;
     carousel.replaceChildren(
       ...data.cards.map((card, i) => {
         const item = el('figure', 'carousel__item');
         item.setAttribute('role', 'listitem');
-        item.append(renderCard(card.grid, { label: es.cards.cardLabel(i + 1) }));
+        item.dataset.cardId = card.id;
+        item.append(
+          renderCard(card.grid, {
+            label: es.cards.cardLabel(i + 1),
+            ...(playing
+              ? {
+                  marks: card.marks ?? [],
+                  onMark: (row, col, on) => {
+                    error.textContent = '';
+                    send({ t: C2S.MARK, cardId: card.id, row, col, on });
+                  },
+                }
+              : {}),
+          })
+        );
         const cap = el('figcaption', 'carousel__caption');
         cap.append(el('span', '', es.cards.cardLabel(i + 1)));
-        if (!data.locked) {
+        if (!locked) {
           const regen = button(es.cards.regenerate, 'btn--small');
           regen.setAttribute('aria-label', es.cards.regenerateLabel(i + 1));
           regen.addEventListener('click', () => act({ t: C2S.CARDS_REGENERATE, cardId: card.id }));
@@ -126,8 +153,9 @@ export function createCardsPanel(container, { send }) {
         return item;
       })
     );
+    carousel.scrollLeft = scroll;
 
-    addZone.hidden = data.locked || ed.open;
+    addZone.hidden = locked || ed.open;
     randomRow.hidden = room === 0;
     atLimit.hidden = room > 0;
     atLimit.textContent = es.cards.atLimit(data.maxCards);
@@ -143,7 +171,7 @@ export function createCardsPanel(container, { send }) {
     randomSelect.value = String(Math.min(prev, room) || 1);
 
     // Si se llegó al límite o se bloqueó con el editor abierto, se cierra.
-    if (ed.open && (data.locked || room === 0)) closeEditor();
+    if (ed.open && (locked || room === 0)) closeEditor();
     editor.hidden = !ed.open;
     if (ed.open) renderEditor();
   }
@@ -235,7 +263,18 @@ export function createCardsPanel(container, { send }) {
     send(msg);
   }
 
+  /** Sacude la casilla que el servidor no dejó marcar. @param {string} cardId @param {Cell} cell */
+  function flashCell(cardId, cell) {
+    const item = carousel.querySelector(`[data-card-id="${CSS.escape(cardId)}"]`);
+    const c = item?.querySelector(`[data-row="${cell.row}"][data-col="${cell.col}"]`);
+    if (!c) return;
+    c.classList.remove('is-denied');
+    void (/** @type {HTMLElement} */ (c).offsetWidth); // reiniciar la animación
+    c.classList.add('is-denied');
+  }
+
   // ── Eventos ──
+  autoInput.addEventListener('change', () => send({ t: C2S.PREFS, autoMark: autoInput.checked }));
   randomBtn.addEventListener('click', () => act({ t: C2S.CARDS_RANDOM, count: Number(randomSelect.value) || 1 }));
   buildBtn.addEventListener('click', openEditor);
   cancelBtn.addEventListener('click', () => {
@@ -274,7 +313,7 @@ export function createCardsPanel(container, { send }) {
 
   return {
     /**
-     * @param {{ cards?: PublicCard[], maxCards?: number, locked?: boolean }} next
+     * @param {{ cards?: PublicCard[], maxCards?: number, status?: string, autoMark?: boolean }} next
      */
     update(next) {
       const cardsChanged = next.cards !== undefined;
@@ -287,9 +326,10 @@ export function createCardsPanel(container, { send }) {
       render();
     },
 
-    /** @param {string} code @param {Cell} [cell] */
-    showError(code, cell) {
+    /** @param {string} code @param {Cell} [cell] @param {string} [cardId] */
+    showError(code, cell, cardId) {
       pendingAction = false;
+      if (cardId && cell) flashCell(cardId, cell);
       if (ed.open && ed.pending) return showEditorError(code, cell);
       error.textContent = /** @type {Record<string, string>} */ (es.errors)[code] ?? es.errors.generic;
     },

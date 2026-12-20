@@ -28,3 +28,11 @@ export const CENTER = 2;
 /** Cartones por jugador: valor por defecto y tope del ajuste del anfitrión. */
 export const DEFAULT_MAX_CARDS = 4;
 export const MAX_CARDS_LIMIT = 10;
+/** Segundos que se ve la bola grande: defecto y rango del ajuste. */
+export const DEFAULT_BALL_SECONDS = 6;
+export const MIN_BALL_SECONDS = 3;
+export const MAX_BALL_SECONDS = 15;
+/** Duración del giro del bombo antes de revelar la bola (igual en todos los clientes). */
+export const SPIN_MS = 2500;
+/** Separación mínima entre dos sorteos (evita el doble clic). */
+export const MIN_DRAW_GAP_MS = 3000;

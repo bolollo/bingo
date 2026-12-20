@@ -7,6 +7,9 @@ import { RoomSocket } from '../net/socket.js';
 import { applyI18n } from '../ui/i18n-dom.js';
 import { renderPlayerList } from '../ui/player-list.js';
 import { createCardsPanel } from '../ui/cards-panel.js';
+import { createDrum, renderBall } from '../ui/drum.js';
+import { createVoice } from '../ui/voice.js';
+import { SPIN_MS } from '../shared/constants.js';
 import { clearSession, lastRoom, loadSession, saveSession } from './session.js';
 
 /** @param {string} id */
@@ -31,6 +34,39 @@ const ui = {
 };
 
 const cardsPanel = createCardsPanel($('cards-panel'), { send: (msg) => app.socket?.send(msg) });
+const voice = createVoice();
+const drum = createDrum($('drum'), { onReveal: (ball) => voice.speakBall(ball) });
+const statusLine = $('status-line');
+const historyBox = $('history');
+const historyList = $('history-list');
+const voiceToggle = /** @type {HTMLInputElement} */ ($('voice-toggle'));
+
+/** Lo que el jugador sabe de la partida. */
+const game = {
+  status: 'lobby',
+  round: 0,
+  count: 0,
+  displayMs: 6000,
+  /** @type {number[] | null} null si el anfitrión no comparte el historial */
+  history: null,
+};
+
+function renderStatus() {
+  statusLine.textContent =
+    game.status === 'playing'
+      ? es.game.statusPlaying(game.round, game.count)
+      : game.status === 'paused'
+        ? es.game.statusPaused(game.round)
+        : game.status === 'round_over'
+          ? es.game.statusOver(game.round)
+          : es.game.statusLobby;
+  historyBox.hidden = !game.history || game.history.length === 0;
+  if (game.history) historyList.replaceChildren(...[...game.history].reverse().map((b) => {
+    const li = document.createElement('li');
+    li.append(renderBall(b, 'small'));
+    return li;
+  }));
+}
 
 /** Errores que significan "no pudiste entrar": se vuelve al formulario. */
 const JOIN_ERRORS = new Set([
@@ -124,13 +160,38 @@ function onMessage(msg) {
       setRoomInUrl(app.code);
       showLobby();
       break;
-    case S2C.STATE:
+    case S2C.STATE: {
       renderPlayers(msg.players);
       cardsPanel.update({
         cards: msg.cards,
         maxCards: msg.settings.maxCardsPerPlayer,
-        locked: msg.room.status !== 'lobby',
+        status: msg.room.status,
+        autoMark: msg.prefs.autoMark,
       });
+      const wasRound = game.round;
+      game.status = msg.room.status;
+      game.round = msg.room.round;
+      game.count = msg.game.count;
+      game.displayMs = msg.settings.ballDisplaySeconds * 1000;
+      game.history = msg.game.history ?? null;
+      // Al entrar o reconectar: retomar la bola que se esté mostrando ahora mismo.
+      if (msg.game.last && game.status !== 'lobby') drum.resume(msg.game.last.ball, msg.game.last.agoMs, SPIN_MS, game.displayMs);
+      else if (game.status === 'lobby' || wasRound !== game.round) drum.hide();
+      renderStatus();
+      break;
+    }
+    case S2C.BALL_DRAWN:
+      game.count = msg.count;
+      if (game.history) game.history.push(msg.ball);
+      drum.spin(msg.ball, msg.spinMs, game.displayMs);
+      // El historial se actualiza al revelar la bola, no antes, para no estropear la sorpresa.
+      setTimeout(renderStatus, msg.spinMs);
+      break;
+    case S2C.BALL_UNDONE:
+      game.count = msg.count;
+      if (game.history) game.history = game.history.filter((b) => b !== msg.ball);
+      drum.hide();
+      renderStatus();
       break;
     case S2C.CARDS:
       cardsPanel.update({ cards: msg.cards });
@@ -139,15 +200,17 @@ function onMessage(msg) {
       renderPlayers(msg.players);
       break;
     case S2C.ERROR:
-      onError(msg.code, msg.cell);
+      onError(msg.code, msg.cell, msg.cardId);
       break;
   }
 }
 
-/** @param {string} code @param {{ row: number, col: number }} [cell] */
-function onError(code, cell) {
+/** @param {string} code @param {{ row: number, col: number }} [cell] @param {string} [cardId] */
+function onError(code, cell, cardId) {
   if (code === ERR.SESSION_REPLACED) return; // lo gestiona onFatal
-  if (code.startsWith('card')) return cardsPanel.showError(code, cell);
+  if (code.startsWith('card') || code === ERR.NOT_CALLED || code === ERR.ROUND_NOT_RUNNING) {
+    return cardsPanel.showError(code, cell, cardId);
+  }
   if (JOIN_ERRORS.has(code)) {
     app.socket?.stop();
     app.socket = null;
@@ -229,6 +292,11 @@ ui.leave.addEventListener('click', () => {
 // ───────────── Arranque ─────────────
 
 applyI18n(es);
+voiceToggle.checked = voice.enabled;
+voiceToggle.disabled = !voice.supported;
+if (!voice.supported) voiceToggle.title = es.game.voiceUnsupported;
+voiceToggle.addEventListener('change', () => voice.setEnabled(voiceToggle.checked));
+renderStatus();
 const fromUrl = normalizeRoomCode(new URL(location.href).searchParams.get('sala') ?? '');
 const initialCode = isValidRoomCode(fromUrl) ? fromUrl : lastRoom();
 const saved = initialCode ? loadSession(initialCode) : null;

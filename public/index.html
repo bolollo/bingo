@@ -46,7 +46,18 @@
     <section class="card" id="lobby-screen" hidden>
       <p class="room-code" id="lobby-room"></p>
       <h2 id="lobby-hello"></h2>
-      <p data-i18n="lobby.waiting"></p>
+      <p class="status-line" id="status-line" aria-live="polite"></p>
+
+      <div id="drum"></div>
+      <div class="history" id="history" hidden>
+        <h3 class="history__title" data-i18n="game.historyTitle"></h3>
+        <ol class="history__list" id="history-list"></ol>
+      </div>
+
+      <label class="switch switch--small" id="voice-field">
+        <input type="checkbox" id="voice-toggle">
+        <span data-i18n="game.voiceToggle"></span>
+      </label>
 
       <div id="cards-panel"></div>
 

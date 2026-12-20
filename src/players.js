@@ -12,6 +12,7 @@ import { nameKey, validateName } from '../public/js/shared/validate.js';
  * @property {string} token   secreto para reconectar (solo lo conoce ese jugador)
  * @property {boolean} isHost
  * @property {number} joinedAt
+ * @property {boolean} [autoMark] marcado automático (preferencia del jugador, se guarda en el servidor)
  */
 
 /** @typedef {Record<string, PlayerRecord>} Players */

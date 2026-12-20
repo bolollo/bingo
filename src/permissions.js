@@ -20,9 +20,15 @@ export const ACCESS = Object.freeze({
   [C2S.CARDS_MANUAL]: 'playerOrHost',
   [C2S.CARDS_REMOVE]: 'playerOrHost',
   [C2S.CARDS_REGENERATE]: 'playerOrHost',
+  [C2S.MARK]: 'playerOrHost',
+  [C2S.PREFS]: 'playerOrHost',
   [C2S.PLAYER_KICK]: 'admin',
   [C2S.HOST_PLAY]: 'admin',
   [C2S.SETTINGS_UPDATE]: 'admin',
+  [C2S.ROUND_START]: 'admin',
+  [C2S.ROUND_CANCEL]: 'admin',
+  [C2S.BALL_DRAW]: 'admin',
+  [C2S.BALL_UNDO]: 'admin',
 });
 
 /**

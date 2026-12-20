@@ -55,6 +55,18 @@ describe('checkAccess', () => {
     }
   });
 
+  it('sorteo y ronda solo admin; marcar y prefs como los cartones', () => {
+    for (const t of [C2S.ROUND_START, C2S.ROUND_CANCEL, C2S.BALL_DRAW, C2S.BALL_UNDO]) {
+      expect(checkAccess(ACCESS[t], player, false), t).toBe(ERR.FORBIDDEN);
+      expect(checkAccess(ACCESS[t], admin, false), t).toBeNull();
+    }
+    for (const t of [C2S.MARK, C2S.PREFS]) {
+      expect(checkAccess(ACCESS[t], player, false), t).toBeNull();
+      expect(checkAccess(ACCESS[t], admin, false), t).toBe(ERR.HOST_NOT_PLAYING);
+      expect(checkAccess(ACCESS[t], hostPlaying, true), t).toBeNull();
+    }
+  });
+
   it('settings.update es solo de admin', () => {
     expect(checkAccess(ACCESS[C2S.SETTINGS_UPDATE], player, false)).toBe(ERR.FORBIDDEN);
     expect(checkAccess(ACCESS[C2S.SETTINGS_UPDATE], admin, false)).toBeNull();

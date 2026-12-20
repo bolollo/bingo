@@ -1,0 +1,159 @@
+// @ts-check
+// Ronda, sorteo y marcado. Funciones puras que MUTAN el `game` recibido (sin APIs de Workers).
+import { ERR } from './protocol.js';
+import { CENTER, MIN_DRAW_GAP_MS, TOTAL_BALLS } from '../public/js/shared/constants.js';
+
+/**
+ * @typedef {Object} GameStore
+ * @property {'lobby' | 'playing' | 'paused' | 'round_over'} status
+ * @property {number} round         número de ronda (empieza en 0; la primera es la 1)
+ * @property {number[]} balls       bolas cantadas en orden
+ * @property {number} lastDrawAt    momento del último sorteo (ms)
+ * @property {Record<string, { id: string, ownerId: string, grid: number[][], marks: number[] }>} cards
+ * @property {Record<string, { autoMark?: boolean }>} players
+ */
+
+/** @typedef {{ ok: false, code: string }} GameError */
+
+/** ¿Se puede marcar? En pausa también (Fase 6), para no perder un número cantado justo antes. */
+const canMark = (/** @type {string} */ status) => status === 'playing' || status === 'paused';
+
+/** Bolas que quedan en el bombo, en orden. Nunca se envían a los clientes. @param {GameStore} g */
+export function remainingBalls(g) {
+  const called = new Set(g.balls);
+  const out = [];
+  for (let n = 1; n <= TOTAL_BALLS; n++) if (!called.has(n)) out.push(n);
+  return out;
+}
+
+/** @param {GameStore} g */
+function clearRound(g) {
+  g.balls = [];
+  g.lastDrawAt = 0;
+  for (const c of Object.values(g.cards)) c.marks = [];
+}
+
+/**
+ * @param {GameStore} g
+ * @returns {{ ok: true } | GameError}
+ */
+export function startRound(g) {
+  if (g.status !== 'lobby') return { ok: false, code: ERR.ROUND_RUNNING };
+  clearRound(g);
+  g.round += 1;
+  g.status = 'playing';
+  return { ok: true };
+}
+
+/**
+ * Anula la ronda en curso y vuelve a la sala de espera (sin ganadores). Los cartones se conservan.
+ * @param {GameStore} g
+ * @returns {{ ok: true } | GameError}
+ */
+export function cancelRound(g) {
+  if (g.status === 'lobby') return { ok: false, code: ERR.ROUND_NOT_RUNNING };
+  clearRound(g);
+  g.status = 'lobby';
+  return { ok: true };
+}
+
+/**
+ * Marca un número en los cartones de quienes tienen el marcado automático.
+ * @param {GameStore} g
+ * @param {number} ball
+ * @param {(ownerId: string) => boolean} [only] limitar a ciertos dueños
+ * @returns {Set<string>} dueños con algún cartón cambiado
+ */
+function autoMarkBall(g, ball, only) {
+  const changed = new Set();
+  for (const c of Object.values(g.cards)) {
+    if (!g.players[c.ownerId]?.autoMark || (only && !only(c.ownerId))) continue;
+    if (c.marks.includes(ball) || !c.grid.some((row) => row.includes(ball))) continue;
+    c.marks.push(ball);
+    changed.add(c.ownerId);
+  }
+  return changed;
+}
+
+/**
+ * Saca una bola al azar entre las que quedan, en el momento de sacarla.
+ * @param {GameStore} g
+ * @param {number} now
+ * @param {(max: number) => number} randInt
+ * @returns {{ ok: true, ball: number, changedOwners: Set<string> } | GameError}
+ */
+export function drawBall(g, now, randInt) {
+  if (g.status !== 'playing') return { ok: false, code: ERR.ROUND_NOT_RUNNING };
+  if (now - g.lastDrawAt < MIN_DRAW_GAP_MS) return { ok: false, code: ERR.TOO_SOON };
+  const left = remainingBalls(g);
+  if (left.length === 0) return { ok: false, code: ERR.NO_BALLS_LEFT };
+  const ball = left[randInt(left.length)];
+  g.balls.push(ball);
+  g.lastDrawAt = now;
+  return { ok: true, ball, changedOwners: autoMarkBall(g, ball) };
+}
+
+/**
+ * Devuelve la última bola al bombo y la quita de todas las marcas.
+ * @param {GameStore} g
+ * @returns {{ ok: true, ball: number, changedOwners: Set<string> } | GameError}
+ */
+export function undoBall(g) {
+  if (!canMark(g.status)) return { ok: false, code: ERR.ROUND_NOT_RUNNING };
+  const ball = g.balls.pop();
+  if (ball === undefined) return { ok: false, code: ERR.NOTHING_TO_UNDO };
+  const changedOwners = new Set();
+  for (const c of Object.values(g.cards)) {
+    const i = c.marks.indexOf(ball);
+    if (i >= 0) {
+      c.marks.splice(i, 1);
+      changedOwners.add(c.ownerId);
+    }
+  }
+  // Se permite sacar otra enseguida: deshacer no cuenta como sorteo.
+  g.lastDrawAt = 0;
+  return { ok: true, ball, changedOwners };
+}
+
+/**
+ * Marca o desmarca una casilla. Solo se marcan números ya cantados; desmarcar siempre se puede.
+ * @param {GameStore} g
+ * @param {string} ownerId
+ * @param {{ cardId: string, row: number, col: number, on: boolean }} m
+ * @returns {{ ok: true, changed: boolean } | GameError}
+ */
+export function markCell(g, ownerId, { cardId, row, col, on }) {
+  const card = g.cards[cardId];
+  if (!card || card.ownerId !== ownerId) return { ok: false, code: ERR.CARD_NOT_FOUND };
+  if (!canMark(g.status)) return { ok: false, code: ERR.ROUND_NOT_RUNNING };
+  if (row === CENTER && col === CENTER) return { ok: true, changed: false }; // libre: siempre marcada
+  const n = card.grid[row][col];
+  const i = card.marks.indexOf(n);
+  if (on) {
+    if (!g.balls.includes(n)) return { ok: false, code: ERR.NOT_CALLED };
+    if (i >= 0) return { ok: true, changed: false };
+    card.marks.push(n);
+  } else {
+    if (i < 0) return { ok: true, changed: false };
+    card.marks.splice(i, 1);
+  }
+  return { ok: true, changed: true };
+}
+
+/**
+ * Activa o desactiva el marcado automático de un jugador. Al activarlo con la ronda en curso,
+ * se marcan de golpe los números ya cantados que tenga.
+ * @param {GameStore} g
+ * @param {string} playerId
+ * @param {boolean} on
+ * @returns {{ cardsChanged: boolean }}
+ */
+export function setAutoMark(g, playerId, on) {
+  const p = g.players[playerId];
+  if (!p) return { cardsChanged: false };
+  p.autoMark = on;
+  if (!on || !canMark(g.status)) return { cardsChanged: false };
+  let changed = false;
+  for (const ball of g.balls) if (autoMarkBall(g, ball, (id) => id === playerId).size) changed = true;
+  return { cardsChanged: changed };
+}

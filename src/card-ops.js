@@ -13,6 +13,7 @@ import { cardKey, checkGrid, completeCard, hasEmptyCells, randomCard } from '../
  * @property {string} ownerId
  * @property {Grid} grid
  * @property {number} seq   orden de creación (para mostrarlos siempre en el mismo orden)
+ * @property {number[]} marks números marcados en la ronda actual (el centro libre no se guarda)
  */
 
 /**
@@ -47,7 +48,7 @@ export function cardsOf(store, ownerId) {
 
 /** Lo que ve el dueño de sus cartones. @param {CardStore} store @param {string} ownerId */
 export function publicCards(store, ownerId) {
-  return cardsOf(store, ownerId).map((c) => ({ id: c.id, grid: c.grid }));
+  return cardsOf(store, ownerId).map((c) => ({ id: c.id, grid: c.grid, marks: c.marks }));
 }
 
 /** @param {CardStore} store @returns {Map<string, number>} */
@@ -79,7 +80,7 @@ function insert(store, ownerId, grid, ctx) {
   let id;
   do id = ctx.newId();
   while (store.cards[id]);
-  store.cards[id] = { id, ownerId, grid, seq: ++store.cardSeq };
+  store.cards[id] = { id, ownerId, grid, seq: ++store.cardSeq, marks: [] };
   return id;
 }
 
@@ -176,6 +177,7 @@ export function regenerateCard(store, ownerId, cardId, ctx) {
   const g = uniqueGrid(() => randomCard(ctx.randInt), used);
   if (!g) return { ok: false, code: ERR.CARD_DUPLICATE };
   card.grid = g;
+  card.marks = [];
   return { ok: true, ids: [cardId] };
 }
 

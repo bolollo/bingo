@@ -63,6 +63,8 @@
     <section class="card" id="panel-screen" hidden>
       <p class="room-code room-code--big" id="panel-code"></p>
 
+      <div id="drum"></div>
+
       <div class="tabs" role="tablist" id="tabs" hidden>
         <button class="tabs__tab" type="button" role="tab" id="tab-control" aria-controls="pane-control" aria-selected="true" data-i18n="admin.tabControl"></button>
         <button class="tabs__tab" type="button" role="tab" id="tab-cards" aria-controls="pane-cards" aria-selected="false" tabindex="-1" data-i18n="admin.tabCards"></button>
@@ -70,6 +72,34 @@
 
       <div class="panes">
       <div role="tabpanel" id="pane-control" aria-labelledby="tab-control">
+      <section class="game-box" aria-labelledby="game-title">
+        <h3 class="game-box__title" id="game-title" data-i18n="admin.gameTitle"></h3>
+        <p class="status-line" id="game-status" aria-live="polite"></p>
+        <div id="game-lobby">
+          <button class="btn btn--primary btn--block btn--big" type="button" id="start-btn" data-i18n="admin.startRound"></button>
+          <p class="field__hint" data-i18n="admin.startHint"></p>
+        </div>
+        <div id="game-running" hidden>
+          <button class="btn btn--primary btn--block btn--big" type="button" id="draw-btn" data-i18n="admin.draw"></button>
+          <p class="ball-count" id="ball-count"></p>
+          <div id="board"></div>
+          <div class="history">
+            <h4 class="history__title" data-i18n="game.historyTitle"></h4>
+            <p class="field__hint" id="history-empty" data-i18n="admin.noBallsYet"></p>
+            <ol class="history__list" id="history-list"></ol>
+          </div>
+          <div class="row">
+            <button class="btn btn--ghost" type="button" id="undo-btn" data-i18n="admin.undo"></button>
+            <button class="btn btn--ghost" type="button" id="cancel-round-btn" data-i18n="admin.cancelRound"></button>
+          </div>
+        </div>
+        <p class="form__error" id="game-error" role="alert"></p>
+        <label class="switch switch--small">
+          <input type="checkbox" id="voice-toggle">
+          <span data-i18n="game.voiceToggle"></span>
+        </label>
+      </section>
+
       <label class="field">
         <span class="field__label" data-i18n="admin.linkLabel"></span>
         <input class="input" id="panel-link" readonly>
@@ -99,6 +129,14 @@
         <label class="inline-field">
           <span data-i18n="admin.maxCardsLabel"></span>
           <select class="input input--small" id="max-cards"></select>
+        </label>
+        <label class="inline-field">
+          <span data-i18n="admin.ballSecondsLabel"></span>
+          <select class="input input--small" id="ball-seconds"></select>
+        </label>
+        <label class="switch switch--small">
+          <input type="checkbox" id="show-history">
+          <span data-i18n="admin.showHistoryLabel"></span>
         </label>
       </fieldset>
 

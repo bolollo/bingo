@@ -2,7 +2,7 @@
 // Validación pura de datos de entrada (nombres, códigos de sala, mensajes).
 // La usa el servidor (autoridad) y el cliente (para avisar antes de enviar).
 import { C2S, ERR, MAX_MESSAGE_CHARS } from './protocol.js';
-import { GRID_SIZE, MAX_CARDS_LIMIT, TOTAL_BALLS } from './constants.js';
+import { GRID_SIZE, MAX_BALL_SECONDS, MAX_CARDS_LIMIT, MIN_BALL_SECONDS, TOTAL_BALLS } from './constants.js';
 
 export const NAME_MAX = 24;
 
@@ -112,10 +112,23 @@ const VALIDATORS = {
   [C2S.CARDS_MANUAL]: (m) => onlyFields(m, ['t', 'grid']) && isGridShape(m.grid, false),
   [C2S.CARDS_REMOVE]: (m) => onlyFields(m, ['t', 'cardId']) && isCardId(m.cardId),
   [C2S.CARDS_REGENERATE]: (m) => onlyFields(m, ['t', 'cardId']) && isCardId(m.cardId),
+  [C2S.MARK]: (m) =>
+    onlyFields(m, ['t', 'cardId', 'row', 'col', 'on']) &&
+    isCardId(m.cardId) &&
+    isIntIn(m.row, 0, GRID_SIZE - 1) &&
+    isIntIn(m.col, 0, GRID_SIZE - 1) &&
+    typeof m.on === 'boolean',
+  [C2S.PREFS]: (m) => onlyFields(m, ['t', 'autoMark']) && typeof m.autoMark === 'boolean',
   [C2S.SETTINGS_UPDATE]: (m) =>
-    onlyFields(m, ['t', 'maxCardsPerPlayer']) &&
+    onlyFields(m, ['t', 'maxCardsPerPlayer', 'ballDisplaySeconds', 'showHistoryToPlayers']) &&
     Object.keys(m).length > 1 &&
-    (m.maxCardsPerPlayer === undefined || isIntIn(m.maxCardsPerPlayer, 1, MAX_CARDS_LIMIT)),
+    (m.maxCardsPerPlayer === undefined || isIntIn(m.maxCardsPerPlayer, 1, MAX_CARDS_LIMIT)) &&
+    (m.ballDisplaySeconds === undefined || isIntIn(m.ballDisplaySeconds, MIN_BALL_SECONDS, MAX_BALL_SECONDS)) &&
+    (m.showHistoryToPlayers === undefined || typeof m.showHistoryToPlayers === 'boolean'),
+  [C2S.ROUND_START]: (m) => onlyFields(m, ['t']),
+  [C2S.ROUND_CANCEL]: (m) => onlyFields(m, ['t']),
+  [C2S.BALL_DRAW]: (m) => onlyFields(m, ['t']),
+  [C2S.BALL_UNDO]: (m) => onlyFields(m, ['t']),
   [C2S.PLAYER_KICK]: (m) =>
     onlyFields(m, ['t', 'playerId']) && typeof m.playerId === 'string' && PLAYER_ID_RE.test(m.playerId),
   [C2S.HOST_PLAY]: (m) =>

@@ -9,13 +9,17 @@ import { es } from '../i18n/es.js';
  * @property {(row: number, col: number) => void} [onCellClick]  si existe, las casillas son botones
  * @property {{ row: number, col: number } | null} [selected]
  * @property {{ row: number, col: number } | null} [errorCell]
+ * @property {number[]} [marks]                       modo marcado: números marcados
+ * @property {(row: number, col: number, on: boolean) => void} [onMark] modo marcado: al tocar una casilla
  */
 
 /**
  * @param {(number | null)[][]} grid  0 = libre; null = vacía (editor)
  * @param {CardViewOptions} [opts]
  */
-export function renderCard(grid, { label, onCellClick, selected = null, errorCell = null } = {}) {
+export function renderCard(grid, { label, onCellClick, selected = null, errorCell = null, marks, onMark } = {}) {
+  const marked = new Set(marks ?? []);
+  const clickable = Boolean(onCellClick || onMark);
   const card = document.createElement('div');
   card.className = 'bingo-card';
   card.setAttribute('role', 'group');
@@ -33,12 +37,13 @@ export function renderCard(grid, { label, onCellClick, selected = null, errorCel
     for (let c = 0; c < GRID_SIZE; c++) {
       const free = r === CENTER && c === CENTER;
       const v = grid[r][c];
-      const cell = document.createElement(onCellClick && !free ? 'button' : 'span');
+      const cell = document.createElement(clickable && !free ? 'button' : 'span');
       cell.className = 'bingo-card__cell';
       if (free) {
         cell.classList.add('bingo-card__cell--free');
         cell.textContent = '★';
         cell.setAttribute('aria-label', es.cards.freeCell);
+        if (marks) cell.classList.add('is-marked');
       } else {
         cell.textContent = v === null ? '' : String(v);
         if (v === null) cell.classList.add('bingo-card__cell--empty');
@@ -46,9 +51,14 @@ export function renderCard(grid, { label, onCellClick, selected = null, errorCel
       }
       if (selected && selected.row === r && selected.col === c) cell.classList.add('is-selected');
       if (errorCell && errorCell.row === r && errorCell.col === c) cell.classList.add('is-error');
+      const isMarked = v !== null && marked.has(v);
+      if (isMarked) cell.classList.add('is-marked');
+      cell.dataset.row = String(r);
+      cell.dataset.col = String(c);
       if (cell instanceof HTMLButtonElement) {
         cell.type = 'button';
-        cell.addEventListener('click', () => onCellClick?.(r, c));
+        if (onMark) cell.setAttribute('aria-pressed', String(isMarked));
+        cell.addEventListener('click', () => (onMark ? onMark(r, c, !isMarked) : onCellClick?.(r, c)));
       }
       card.append(cell);
     }

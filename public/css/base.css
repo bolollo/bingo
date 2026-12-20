@@ -241,3 +241,108 @@ button.bingo-card__cell { cursor: pointer; }
 
 /* Los avisos de error fuera de formularios no reservan espacio si están vacíos. */
 .cards-panel .form__error:empty, .editor .form__error:empty, .box .form__error:empty, #panel-error:empty { display: none; }
+
+/* ───────────── Partida ───────────── */
+.status-line { font-weight: 600; margin: 0 0 var(--space-2); }
+.switch--small { min-height: 40px; font-size: 0.9375rem; }
+.switch--small input { width: 1.25rem; height: 1.25rem; }
+.btn--big { min-height: 64px; font-size: 1.375rem; }
+
+.game-box {
+  margin: var(--space-3) 0;
+  padding: var(--space-3);
+  border: 2px solid var(--color-red);
+  border-radius: var(--radius-md);
+  display: flex; flex-direction: column; gap: var(--space-2);
+}
+.game-box__title { font-family: var(--font-body); font-size: 1.125rem; margin: 0; }
+.ball-count { margin: 0; text-align: center; font-weight: 700; }
+
+/* Bombo */
+.drum {
+  position: relative;
+  height: 210px;
+  display: flex; align-items: center; justify-content: center;
+  margin: var(--space-2) 0;
+}
+.drum__cage-wrap { width: 180px; height: 180px; transition: transform 0.4s ease, opacity 0.4s ease; }
+.drum__svg { width: 100%; height: 100%; overflow: visible; }
+.drum__ring { fill: rgb(179 18 46 / 0.06); stroke: var(--color-gold); stroke-width: 6; }
+.drum__spoke { stroke: var(--color-gold); stroke-width: 2; opacity: 0.6; }
+.drum__stand { fill: none; stroke: var(--color-green-dark); stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; }
+.drum__hub { fill: var(--color-gold); }
+.drum__ornament { stroke: rgb(0 0 0 / 0.25); stroke-width: 1.5; transform-box: fill-box; transform-origin: center; }
+.drum__cage { transform-box: view-box; transform-origin: 100px 100px; }
+.drum[data-state="spinning"] .drum__cage { animation: drum-spin 2.5s cubic-bezier(0.45, 0, 0.2, 1); }
+.drum[data-state="spinning"] .drum__ornament { animation: drum-jiggle 0.22s ease-in-out infinite alternate; }
+.drum[data-state="spinning"] .drum__ornament:nth-child(2n) { animation-delay: 0.11s; }
+.drum[data-state="reveal"] .drum__cage-wrap { transform: scale(0.6); opacity: 0.25; }
+.drum__slot { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+@keyframes drum-spin { to { transform: rotate(1080deg); } }
+@keyframes drum-jiggle { to { transform: translate(3px, -7px); } }
+
+/* Bola-adorno (el diseño definitivo llega en la Fase 7) */
+.ball {
+  --ball-color: var(--color-red);
+  --ball-dark: var(--color-red-dark);
+  --ball-text: var(--color-gold);
+  position: relative;
+  flex: none;
+  border-radius: 50%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  color: var(--ball-text);
+  font-weight: 800;
+  line-height: 1;
+  background:
+    radial-gradient(circle at 32% 26%, rgb(255 255 255 / 0.55), transparent 28%),
+    radial-gradient(circle at 50% 40%, var(--ball-color), var(--ball-dark));
+  box-shadow: 0 8px 20px rgb(0 0 0 / 0.3), inset 0 -6px 12px rgb(0 0 0 / 0.25);
+}
+.ball::before { /* tapa del adorno */
+  content: '';
+  position: absolute;
+  top: -9%; left: 50%;
+  width: 24%; height: 12%;
+  transform: translateX(-50%);
+  background: var(--color-gold);
+  border-radius: 3px 3px 2px 2px;
+}
+.ball[data-letter="I"], .ball[data-letter="O"] { --ball-color: var(--color-green); --ball-dark: var(--color-green-dark); }
+.ball[data-letter="N"] { --ball-color: var(--color-gold); --ball-dark: #a5801f; --ball-text: var(--color-red-dark); }
+.ball--big { width: 170px; height: 170px; animation: ball-pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.ball--big .ball__letter { font-size: 1.75rem; }
+.ball--big .ball__number { font-size: 4.25rem; font-variant-numeric: tabular-nums; }
+.ball--small { width: 42px; height: 42px; }
+.ball--small::before { top: -12%; }
+.ball--small .ball__letter { font-size: 0.6rem; }
+.ball--small .ball__number { font-size: 1rem; }
+@keyframes ball-pop { from { transform: translateY(70px) scale(0.2); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Historial */
+.history { margin: var(--space-2) 0; }
+.history__title { font-family: var(--font-body); font-size: 1rem; margin: 0 0 var(--space-2); }
+.history__list { list-style: none; margin: 0; padding: var(--space-2) 0 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+/* Tablero 1-75 */
+.board { display: flex; flex-direction: column; gap: 3px; font-variant-numeric: tabular-nums; }
+.board__row { display: grid; grid-template-columns: 1.5rem repeat(15, 1fr); gap: 2px; align-items: center; }
+.board__letter { font-family: var(--font-display); font-weight: 700; color: var(--color-red); text-align: center; }
+.board__cell {
+  text-align: center;
+  font-size: clamp(0.6rem, 2.4vw, 0.8125rem);
+  padding: 3px 0;
+  border-radius: 4px;
+  background: #fff;
+  color: rgb(42 26 18 / 0.45);
+}
+.board__cell.is-called { background: var(--color-green); color: var(--color-cream); font-weight: 700; }
+.board__cell.is-last { background: var(--color-gold); color: var(--color-red-dark); outline: 2px solid var(--color-red); }
+
+/* Casillas marcadas en el cartón */
+.bingo-card__cell.is-marked { background: var(--color-green); color: var(--color-cream); box-shadow: inset 0 0 0 3px var(--color-gold); }
+.bingo-card__cell--free.is-marked { background: var(--color-gold); color: var(--color-red-dark); box-shadow: none; }
+.bingo-card__cell.is-denied { animation: cell-denied 0.4s ease; background: #ffd9d9; }
+@keyframes cell-denied {
+  20%, 60% { transform: translateX(-4px); }
+  40%, 80% { transform: translateX(4px); }
+}

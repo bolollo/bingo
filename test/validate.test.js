@@ -89,7 +89,7 @@ describe('parseClientMessage', () => {
   });
 
   it('rechaza tipos desconocidos, incluidos nombres heredados de Object', () => {
-    expect(ok({ t: 'ball.draw' })).toEqual({ ok: false, code: ERR.UNKNOWN_TYPE });
+    expect(ok({ t: 'bingo.fake' })).toEqual({ ok: false, code: ERR.UNKNOWN_TYPE });
     expect(ok({ t: 'toString' })).toEqual({ ok: false, code: ERR.UNKNOWN_TYPE });
     expect(ok({ t: '__proto__' })).toEqual({ ok: false, code: ERR.UNKNOWN_TYPE });
   });
@@ -153,5 +153,21 @@ describe('parseClientMessage', () => {
     expect(ok({ t: 'settings.update', maxCardsPerPlayer: 0 }).ok).toBe(false);
     expect(ok({ t: 'settings.update', maxCardsPerPlayer: 11 }).ok).toBe(false);
     expect(ok({ t: 'settings.update', hostPlays: true }).ok).toBe(false); // solo vía host.play
+  });
+
+  it('valida marcado, preferencias y mensajes de ronda', () => {
+    expect(ok({ t: 'mark', cardId: '0a1b2c3d', row: 0, col: 4, on: true }).ok).toBe(true);
+    expect(ok({ t: 'mark', cardId: '0a1b2c3d', row: 5, col: 0, on: true }).ok).toBe(false);
+    expect(ok({ t: 'mark', cardId: '0a1b2c3d', row: 0, col: 0 }).ok).toBe(false);
+    expect(ok({ t: 'prefs', autoMark: true }).ok).toBe(true);
+    expect(ok({ t: 'prefs', autoMark: 1 }).ok).toBe(false);
+    for (const t of ['round.start', 'round.cancel', 'ball.draw', 'ball.undo']) {
+      expect(ok({ t }).ok, t).toBe(true);
+      expect(ok({ t, ball: 7 }).ok, t).toBe(false); // nadie elige la bola
+    }
+    expect(ok({ t: 'settings.update', ballDisplaySeconds: 3 }).ok).toBe(true);
+    expect(ok({ t: 'settings.update', ballDisplaySeconds: 16 }).ok).toBe(false);
+    expect(ok({ t: 'settings.update', showHistoryToPlayers: true }).ok).toBe(true);
+    expect(ok({ t: 'settings.update', showHistoryToPlayers: 'sí' }).ok).toBe(false);
   });
 });

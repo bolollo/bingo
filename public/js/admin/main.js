@@ -7,7 +7,10 @@ import { RoomSocket } from '../net/socket.js';
 import { applyI18n } from '../ui/i18n-dom.js';
 import { renderPlayerList } from '../ui/player-list.js';
 import { createCardsPanel } from '../ui/cards-panel.js';
-import { MAX_CARDS_LIMIT } from '../shared/constants.js';
+import { MAX_BALL_SECONDS, MAX_CARDS_LIMIT, MIN_BALL_SECONDS, MIN_DRAW_GAP_MS, SPIN_MS, letterFor } from '../shared/constants.js';
+import { createDrum, renderBall } from '../ui/drum.js';
+import { createBoard } from '../ui/board.js';
+import { createVoice } from '../ui/voice.js';
 import { clearAdmin, loadAdmin, loadAdminRoom, saveAdmin, saveAdminRoom } from './session.js';
 
 /** @param {string} id */
@@ -47,6 +50,20 @@ const ui = {
   tabCards: /** @type {HTMLButtonElement} */ ($('tab-cards')),
   paneControl: $('pane-control'),
   paneCards: $('pane-cards'),
+  ballSeconds: /** @type {HTMLSelectElement} */ ($('ball-seconds')),
+  showHistory: /** @type {HTMLInputElement} */ ($('show-history')),
+  gameStatus: $('game-status'),
+  gameLobby: $('game-lobby'),
+  gameRunning: $('game-running'),
+  startBtn: /** @type {HTMLButtonElement} */ ($('start-btn')),
+  drawBtn: /** @type {HTMLButtonElement} */ ($('draw-btn')),
+  undoBtn: /** @type {HTMLButtonElement} */ ($('undo-btn')),
+  cancelRoundBtn: /** @type {HTMLButtonElement} */ ($('cancel-round-btn')),
+  ballCount: $('ball-count'),
+  historyList: $('history-list'),
+  historyEmpty: $('history-empty'),
+  gameError: $('game-error'),
+  voiceToggle: /** @type {HTMLInputElement} */ ($('voice-toggle')),
 
   banner: $('conn-banner'),
   bannerText: $('conn-text'),
@@ -56,6 +73,46 @@ const ui = {
 const app = { code: '', socket: null, host: null };
 
 const cardsPanel = createCardsPanel($('host-cards'), { send: (msg) => app.socket?.send(msg) });
+const voice = createVoice();
+const drum = createDrum($('drum'), { onReveal: (ball) => voice.speakBall(ball) });
+const board = createBoard($('board'));
+
+/** Estado de la partida que ve el anfitrión (siempre con historial). */
+const game = { status: 'lobby', round: 0, displayMs: 6000, /** @type {number[]} */ history: [] };
+/** @type {ReturnType<typeof setTimeout> | undefined} */
+let drawCooldown;
+
+function renderGame() {
+  const running = game.status !== 'lobby';
+  ui.gameLobby.hidden = running;
+  ui.gameRunning.hidden = !running;
+  ui.gameStatus.textContent =
+    game.status === 'playing'
+      ? es.game.statusPlaying(game.round, game.history.length)
+      : game.status === 'paused'
+        ? es.game.statusPaused(game.round)
+        : game.status === 'round_over'
+          ? es.game.statusOver(game.round)
+          : es.game.statusLobby;
+  ui.ballCount.textContent = game.history.length ? es.admin.ballCount(game.history.length) : '';
+  ui.historyEmpty.hidden = game.history.length > 0;
+  ui.historyList.replaceChildren(
+    ...[...game.history].reverse().map((b) => {
+      const li = document.createElement('li');
+      li.append(renderBall(b, 'small'));
+      return li;
+    })
+  );
+  ui.undoBtn.disabled = game.history.length === 0;
+  board.update(game.history);
+}
+
+/** Bloquea "Sacar bolita" mientras gira el bombo y hasta que el servidor deje sacar otra. */
+function startCooldown() {
+  ui.drawBtn.disabled = true;
+  clearTimeout(drawCooldown);
+  drawCooldown = setTimeout(() => (ui.drawBtn.disabled = false), Math.max(SPIN_MS, MIN_DRAW_GAP_MS));
+}
 
 /** @param {string} code */
 const errorText = (code) => /** @type {Record<string, string>} */ (es.errors)[code] ?? es.errors.generic;
@@ -213,13 +270,36 @@ function onMessage(msg) {
     case S2C.STATE:
       ui.hostToggle.checked = Boolean(msg.settings?.hostPlays);
       ui.maxCards.value = String(msg.settings.maxCardsPerPlayer);
+      ui.ballSeconds.value = String(msg.settings.ballDisplaySeconds);
+      ui.showHistory.checked = msg.settings.showHistoryToPlayers;
       renderHost();
       renderPlayers(msg.players);
       cardsPanel.update({
         cards: msg.cards,
         maxCards: msg.settings.maxCardsPerPlayer,
-        locked: msg.room.status !== 'lobby',
+        status: msg.room.status,
+        autoMark: msg.prefs.autoMark,
       });
+      game.status = msg.room.status;
+      game.round = msg.room.round;
+      game.displayMs = msg.settings.ballDisplaySeconds * 1000;
+      game.history = msg.game.history ?? [];
+      if (msg.game.last && game.status !== 'lobby') drum.resume(msg.game.last.ball, msg.game.last.agoMs, SPIN_MS, game.displayMs);
+      else drum.hide();
+      renderGame();
+      break;
+    case S2C.BALL_DRAWN:
+      game.history.push(msg.ball);
+      startCooldown();
+      drum.spin(msg.ball, msg.spinMs, game.displayMs);
+      renderGame(); // el anfitrión ve la bola en el tablero al instante
+      break;
+    case S2C.BALL_UNDONE:
+      game.history = game.history.filter((b) => b !== msg.ball);
+      clearTimeout(drawCooldown);
+      ui.drawBtn.disabled = false;
+      drum.hide();
+      renderGame();
       break;
     case S2C.CARDS:
       cardsPanel.update({ cards: msg.cards });
@@ -228,14 +308,21 @@ function onMessage(msg) {
       renderPlayers(msg.players);
       break;
     case S2C.ERROR:
-      onError(msg.code, msg.cell);
+      onError(msg.code, msg.cell, msg.cardId);
       break;
   }
 }
 
-/** @param {string} code @param {{ row: number, col: number }} [cell] */
-function onError(code, cell) {
-  if (code.startsWith('card') || code === ERR.HOST_NOT_PLAYING) return cardsPanel.showError(code, cell);
+/** @param {string} code @param {{ row: number, col: number }} [cell] @param {string} [cardId] */
+function onError(code, cell, cardId) {
+  if (code.startsWith('card') || code === ERR.HOST_NOT_PLAYING || code === ERR.NOT_CALLED) {
+    return cardsPanel.showError(code, cell, cardId);
+  }
+  if ([ERR.TOO_SOON, ERR.NO_BALLS_LEFT, ERR.NOTHING_TO_UNDO, ERR.ROUND_RUNNING, ERR.ROUND_NOT_RUNNING].includes(code)) {
+    ui.gameError.textContent = errorText(code);
+    setTimeout(() => (ui.gameError.textContent = ''), 4000);
+    return;
+  }
   if (code === ERR.AUTH_FAILED || code === ERR.AUTH_EXPIRED) {
     clearAdmin();
     return showLogin(errorText(code));
@@ -314,6 +401,33 @@ ui.tabs.addEventListener('keydown', (/** @type {KeyboardEvent} */ ev) => {
 ui.maxCards.addEventListener('change', () => {
   app.socket?.send({ t: C2S.SETTINGS_UPDATE, maxCardsPerPlayer: Number(ui.maxCards.value) });
 });
+ui.ballSeconds.addEventListener('change', () => {
+  app.socket?.send({ t: C2S.SETTINGS_UPDATE, ballDisplaySeconds: Number(ui.ballSeconds.value) });
+});
+ui.showHistory.addEventListener('change', () => {
+  app.socket?.send({ t: C2S.SETTINGS_UPDATE, showHistoryToPlayers: ui.showHistory.checked });
+});
+
+ui.startBtn.addEventListener('click', () => {
+  ui.gameError.textContent = '';
+  app.socket?.send({ t: C2S.ROUND_START });
+});
+ui.drawBtn.addEventListener('click', () => {
+  ui.gameError.textContent = '';
+  startCooldown(); // evita el doble clic ya en el cliente; el servidor lo comprueba igual
+  app.socket?.send({ t: C2S.BALL_DRAW });
+});
+ui.undoBtn.addEventListener('click', () => {
+  const last = game.history.at(-1);
+  if (last === undefined) return;
+  if (!confirm(es.admin.undoConfirm(es.game.ballLabel(letterFor(last), last)))) return;
+  app.socket?.send({ t: C2S.BALL_UNDO });
+});
+ui.cancelRoundBtn.addEventListener('click', () => {
+  if (!confirm(es.admin.cancelConfirm)) return;
+  app.socket?.send({ t: C2S.ROUND_CANCEL });
+});
+ui.voiceToggle.addEventListener('change', () => voice.setEnabled(ui.voiceToggle.checked));
 
 ui.copyBtn.addEventListener('click', async () => {
   try {
@@ -332,6 +446,15 @@ ui.hostName.value = es.admin.hostDefaultName;
 ui.maxCards.replaceChildren(
   ...Array.from({ length: MAX_CARDS_LIMIT }, (_, i) => new Option(String(i + 1), String(i + 1)))
 );
+ui.ballSeconds.replaceChildren(
+  ...Array.from({ length: MAX_BALL_SECONDS - MIN_BALL_SECONDS + 1 }, (_, i) => {
+    const s = String(MIN_BALL_SECONDS + i);
+    return new Option(s, s);
+  })
+);
+ui.voiceToggle.checked = voice.enabled;
+ui.voiceToggle.disabled = !voice.supported;
+renderGame();
 
 if (!loadAdmin()) showLogin();
 else if (isValidRoomCode(loadAdminRoom())) openRoom(loadAdminRoom());

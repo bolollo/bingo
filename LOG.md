@@ -5,9 +5,9 @@
 
 ## Estado actual (actualizar siempre)
 
-- **Fase en curso:** Fase 3 terminada, pendiente de aprobación del usuario
-- **Último paso completado:** Cartones (Fase 3)
-- **Siguiente paso:** Fase 4 — Bombo y sorteo (tras la aprobación)
+- **Fase en curso:** Fase 4 terminada, pendiente de aprobación del usuario
+- **Último paso completado:** Bombo y sorteo (Fase 4)
+- **Siguiente paso:** Fase 5 — Figuras y premios (tras la aprobación)
 - **¿Funciona `npm run dev`?** Sí
 - **Problemas conocidos:** ninguno
 
@@ -341,3 +341,75 @@
 
 **Siguiente paso recomendado:**
 - Tras la aprobación del usuario, empezar la **Fase 4**: `round.start`, `ball.draw`, `ball.undo`, bombo animado, marcado y voz opcional.
+
+---
+
+## [2026-12-20] Fase 4 — Bombo y sorteo
+**Agente/herramienta:** Claude Code (VS Code)
+
+**Qué se hizo:**
+- `src/game-ops.js` (puro, con tests):
+  - `startRound`, `cancelRound`;
+  - `drawBall`: azar seguro entre las bolas restantes en el momento de sacar, separación mínima de 3 s;
+  - `undoBall`: quita la bola de las marcas de todos;
+  - `markCell`: solo números cantados, desmarcar siempre;
+  - `setAutoMark`: al activarlo, marca lo ya cantado.
+- Mensajes `round.start`, `round.cancel`, `ball.draw`, `ball.undo`, `mark`, `prefs` y respuestas `ball.drawn` / `ball.undone`. Ajustes nuevos `ballDisplaySeconds` (3-15, defecto 6) y `showHistoryToPlayers` (defecto no). Las marcas se guardan en cada cartón; `autoMark`, en el registro del jugador.
+- El `state` trae la ronda, el número de bolas, la última bola con `agoMs` y el historial solo si corresponde. Así, al recargar a mitad del giro o de la bola, el cliente retoma la secuencia donde va.
+- Interfaz:
+  - `ui/drum.js`: jaula SVG con bolitas de adorno que gira 2,5 s; después, bola-adorno grande con letra y número que se oculta tras N segundos. Con `prefers-reduced-motion`, sin giro.
+  - `ui/board.js`: tablero 1-75 con la última bola en dorado.
+  - `ui/voice.js`: voz sintética opcional, apagada por defecto y guardada en cada dispositivo. Prefiere voz es-VE, luego es-419 y luego cualquier español.
+  - Marcado tocando el cartón. Si el número no ha salido, la casilla tiembla y aparece "Ese número todavía no ha salido".
+  - Interruptor "Marcar automáticamente".
+  - Línea de estado ("¡Ronda 1 en marcha! Han salido 3 bolas.") e historial de bolitas si el anfitrión lo permite.
+- Panel del anfitrión:
+  - el bombo va encima de las pestañas, para verse también en "Mis cartones";
+  - sección "Partida" con "Empezar ronda", "Sacar bolita" (se desactiva mientras gira), tablero, historial, "Deshacer última bola" y "Anular ronda" (ambos con confirmación);
+  - ajustes de segundos de bola e historial para los jugadores.
+
+**Archivos creados/modificados:**
+- Nuevos: `src/game-ops.js`, `public/js/ui/drum.js`, `public/js/ui/board.js`, `public/js/ui/voice.js`, `test/game-ops.test.js`.
+- Modificados:
+  - servidor: `src/room.js`, `src/card-ops.js` (marcas), `src/players.js` (`autoMark`), `src/permissions.js`;
+  - compartido: `public/js/shared/constants.js`, `protocol.js`, `validate.js`;
+  - componentes: `public/js/ui/card-view.js` (modo marcado), `public/js/ui/cards-panel.js`;
+  - pantallas: `public/js/player/main.js`, `public/js/admin/main.js`, `public/index.html`, `public/admin.html`;
+  - textos y estilos: `public/js/i18n/es.js`, `public/css/base.css`;
+  - tests: `test/validate.test.js`, `test/permissions.test.js`, `test/card-ops.test.js`;
+  - documentación: `AGENT.md` (§4, §10), `PLAN.md`.
+
+**Decisiones tomadas (y por qué):**
+- **`round.cancel` ("Anular ronda")**, no estaba en el plan. Sin él no había forma de volver al lobby hasta la Fase 6, y sirve siempre (ronda empezada por error). En la Fase 6, el cierre normal será `round.close` → `round.next`.
+- **Desmarcar** (`mark` con `on: false`): en el móvil es fácil tocar la casilla equivocada.
+- **Marcar en pausa también** (para la Fase 6): que no se pierda un número cantado justo antes de que alguien diga bingo.
+- **Deshacer pone a cero la separación mínima:** después de corregir, se puede sacar otra bola enseguida.
+- **Bolas del anfitrión en el tablero:** el anfitrión las ve al instante; los jugadores ven el giro primero. El historial de los jugadores se actualiza al revelarse la bola, no antes.
+- **Historial oculto ≠ secreto:** cada bola se envía a todos en `ball.drawn` (hay que verla), así que un cliente modificado podría apuntarlas. Además, `not_called` al marcar dice si un número ha salido. Ocultar el historial es una regla del juego para la familia, no una medida de seguridad. Lo que sí sigue siendo secreto: las bolas que quedan y el orden futuro (se elige al sacar).
+- **`agoMs` calculado en el servidor:** el cliente retoma el giro o la bola sin depender de que su reloj esté bien.
+- **Colores de las bolas por letra** (B y G rojas, I y O verdes, N dorada) para distinguirlas de un vistazo. El diseño definitivo es de la Fase 7.
+
+**Cómo probarlo en local:**
+1. `npm test` → 105 tests en verde. Recargar las páginas abiertas.
+2. Panel: crear sala, abrir el enlace en el móvil o en una ventana privada, entrar y pedir cartones.
+3. Panel → "Empezar ronda". Al jugador: "¡Ronda 1 en marcha!" y los cartones bloqueados (no se pueden cambiar).
+4. "Sacar bolita": en las dos pantallas el bombo gira ~2,5 s y sale la bola grande, que se oculta a los 6 s. El botón no deja volver a pulsar hasta pasados 3 s. En el panel aparece en el tablero (dorada) y en "Han salido".
+5. Jugador: tocar un número que no ha salido → tiembla y avisa. Tocar uno que salió → se pone verde. Tocarlo otra vez → se desmarca.
+6. Activar "Marcar automáticamente" → se marcan solos los ya cantados y los siguientes.
+7. Recargar la página del jugador (también durante el giro): mismas marcas y estado, y la bola sigue donde iba.
+8. "Voz que canta los números" (jugador o panel): dice "Voz activada" y luego canta cada bola ("ge, 55").
+9. Ajustes: segundos de bola → 10; "Los jugadores ven las bolas que han salido" → al jugador le aparece la fila de bolitas.
+10. "Deshacer última bola" → confirma, la bola desaparece del tablero y de las marcas de todos.
+11. "Anular ronda" → vuelve a la sala de espera con los mismos cartones, ya desbloqueados (aquí se comprueba a mano el bloqueo de la Fase 3).
+12. Movimiento reducido: con "reducir movimiento" activado en el sistema, la bola aparece sin giro.
+
+**Resultado de tests:** pasan (9 archivos, 105 tests). Además:
+- 24 comprobaciones de extremo a extremo contra `wrangler dev`: permisos, bloqueo, sorteo idéntico para todos, doble clic, marcado, autoMarcado, reconexión, historial, deshacer, anular;
+- prueba de interfaz en Chrome sin pantalla, en móvil y escritorio: giro → bola, marcar, número no cantado, marcado automático, recarga durante la bola, tablero, cooldown del botón, movimiento reducido. Sin errores de consola.
+
+**Pendiente / problemas conocidos:**
+- La voz sintética no se puede probar sin pantalla: comprobarla a mano en el móvil (iOS exige que el interruptor se pulse antes de que pueda hablar, y la calidad de la voz depende del dispositivo).
+- Sonidos del bombo: Fase 7.
+
+**Siguiente paso recomendado:**
+- Tras la aprobación del usuario, empezar la **Fase 5**: catálogo de figuras (`shared/patterns.js`) y de premios, selector y editor de figura, y resaltado de la figura en los cartones.
