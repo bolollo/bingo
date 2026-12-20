@@ -9,6 +9,7 @@ import { renderPlayerList } from '../ui/player-list.js';
 import { createCardsPanel } from '../ui/cards-panel.js';
 import { createDrum, renderBall } from '../ui/drum.js';
 import { createVoice } from '../ui/voice.js';
+import { createSound } from '../ui/sound.js';
 import { SPIN_MS } from '../shared/constants.js';
 import { createRoundInfo } from '../ui/pattern-view.js';
 import { createAnnouncer } from '../ui/announce.js';
@@ -39,9 +40,15 @@ const ui = {
 
 const cardsPanel = createCardsPanel($('cards-panel'), { send: (msg) => app.socket?.send(msg) });
 const voice = createVoice();
-const drum = createDrum($('drum'), { onReveal: (ball) => voice.speakBall(ball) });
+const sound = createSound();
+const drum = createDrum($('drum'), {
+  onReveal: (ball) => {
+    sound.drop();
+    voice.speakBall(ball);
+  },
+});
 const roundInfo = createRoundInfo($('round-info'));
-const events = createGameEvents(createAnnouncer(), null);
+const events = createGameEvents(createAnnouncer(), null, sound);
 const hallBox = $('hall');
 const statusLine = $('status-line');
 const historyBox = $('history');
@@ -200,6 +207,7 @@ function onMessage(msg) {
       game.count = msg.count;
       if (game.history) game.history.push(msg.ball);
       drum.spin(msg.ball, msg.spinMs, game.displayMs);
+      if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) sound.spin(msg.spinMs);
       // El historial se actualiza al revelar la bola, no antes, para no estropear la sorpresa.
       setTimeout(renderStatus, msg.spinMs);
       break;
@@ -321,6 +329,9 @@ voiceToggle.checked = voice.enabled;
 voiceToggle.disabled = !voice.supported;
 if (!voice.supported) voiceToggle.title = es.game.voiceUnsupported;
 voiceToggle.addEventListener('change', () => voice.setEnabled(voiceToggle.checked));
+const soundToggle = /** @type {HTMLInputElement} */ ($('sound-toggle'));
+soundToggle.checked = sound.enabled;
+soundToggle.addEventListener('change', () => sound.setEnabled(soundToggle.checked));
 renderStatus();
 const fromUrl = normalizeRoomCode(new URL(location.href).searchParams.get('sala') ?? '');
 const initialCode = isValidRoomCode(fromUrl) ? fromUrl : lastRoom();

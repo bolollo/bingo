@@ -231,12 +231,12 @@ El servidor envía a cada jugador **solo**: su estado, sus cartones y marcas, la
 
 ### Fase 7 — Tema navideño venezolano, sonido y vista de proyección
 **Objetivo:** que se vea y suene a Navidad.
-- [ ] Sistema de diseño con variables CSS: rojo navideño, verde pino, dorado, crema; fuentes OFL autoalojadas.
-- [ ] Bolas del bombo como **bolas de árbol de Navidad** con letra y número en dorado.
-- [ ] Fondo con luces navideñas y detalles venezolanos (nacimiento/pesebre, estrellas de aguinaldo, cuatro y maracas, hallaca y pan de jamón como fichas de marcado).
-- [ ] Textos con sabor local en `i18n/es.js`.
-- [ ] Sonidos sintetizados (giro del bombo, caída de bola, campana de bingo, fanfarria) con interruptor general. Soporte para audios propios en `public/audio/`.
-- [ ] (Opcional) `/tv`: vista limpia de solo bombo y bola cantada, por si el anfitrión comparte pantalla.
+- [x] Sistema de diseño con variables CSS: rojo navideño, verde pino, dorado, crema; fuentes OFL autoalojadas.
+- [x] Bolas del bombo como **bolas de árbol de Navidad** con letra y número en dorado.
+- [x] Fondo con luces navideñas y detalles venezolanos (nacimiento/pesebre, estrellas de aguinaldo, cuatro y maracas, hallaca y pan de jamón como fichas de marcado).
+- [x] Textos con sabor local en `i18n/es.js`.
+- [x] Sonidos sintetizados (giro del bombo, caída de bola, campana de bingo, fanfarria) con interruptor general. Soporte para audios propios en `public/audio/`.
+- [x] (Opcional) `/tv`: vista limpia de solo bombo y bola cantada, por si el anfitrión comparte pantalla.
 
 **Aceptación:** el tema se aplica en todas las pantallas sin romper la legibilidad; el sonido se puede silenciar globalmente.
 

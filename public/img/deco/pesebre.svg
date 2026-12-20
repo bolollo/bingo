@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>Pesebre</title>
+<path d="M32 3l2.2 5 5.3.5-4 3.5 1.2 5.2L32 14.5l-4.7 2.7 1.2-5.2-4-3.5 5.3-.5z" fill="#f2c94c"/>
+<path d="M6 33L32 19l26 14" fill="none" stroke="#6b3b1f" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M11 31v28M53 31v28" stroke="#6b3b1f" stroke-width="3.5" stroke-linecap="round"/>
+<path d="M14 59h36" stroke="#4a2814" stroke-width="3" stroke-linecap="round"/>
+<path d="M22 49h20l-3 8H25z" fill="#c98a4b" stroke="#6b3b1f" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M21 49l3-4h16l3 4" fill="#e9c46a"/>
+<ellipse cx="32" cy="45.5" rx="5" ry="3" fill="#fbf4e4"/><circle cx="35.5" cy="44.5" r="2.4" fill="#f1c9a5"/>
+<path d="M14 58c0-8 2-14 6-14s5 4 5 8v6z" fill="#1b2f5b"/><circle cx="19.5" cy="40.5" r="3.2" fill="#f1c9a5"/><path d="M15.5 40c0-4 8-4 8 0" fill="#1b2f5b"/>
+<path d="M50 58c0-8-2-14-6-14s-5 4-5 8v6z" fill="#7d0c20"/><circle cx="44.5" cy="40.5" r="3.2" fill="#f1c9a5"/><path d="M41 39.5c1-3 6-3 7 0" fill="#4a2814"/>
+</svg>

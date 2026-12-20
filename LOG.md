@@ -5,9 +5,9 @@
 
 ## Estado actual (actualizar siempre)
 
-- **Fase en curso:** Fase 6 terminada, pendiente de aprobación del usuario
-- **Último paso completado:** Cantar bingo, validación, ganadores y premios intermedios por etapas (Fase 6)
-- **Siguiente paso:** Fase 7 — Tema navideño venezolano, sonido y vista de proyección (tras la aprobación)
+- **Fase en curso:** Fase 7 terminada, pendiente de aprobación del usuario
+- **Último paso completado:** Tema navideño venezolano, sonidos sintetizados y vista TV (Fase 7)
+- **Siguiente paso:** Fase 8 — Robustez y pruebas de carga (tras la aprobación)
 - **¿Funciona `npm run dev`?** Sí
 - **Problemas conocidos:** `src/room.js` ronda las 800 líneas (ver entrada de la Fase 6)
 
@@ -585,3 +585,65 @@
 **Siguiente paso recomendado:**
 - Tras la aprobación del usuario, empezar la **Fase 7**: tema navideño venezolano, sonido y vista de proyección.
 
+## [2026-12-20] Fase 7 — Tema navideño venezolano, sonido y vista TV
+**Agente/herramienta:** Claude Code (Claude Opus 5.5)
+
+**Qué se hizo:**
+- **Fuentes OFL autoalojadas** en `public/fonts/`:
+  - Nunito (texto, variable 200-1000) y Pacifico (logo y "¡BINGO!");
+  - recortadas a latín y español (unos 30 KB cada una), con sus licencias.
+- **Tema** en `theme.css` (nuevas variables de noche y luces) y `base.css`:
+  - cielo nocturno con estrellas y guirnalda de luces que parpadea (quieta con "reducir movimiento");
+  - fila de adornos: estrella de aguinaldo, cuatro, maracas, pesebre, hallaca y pan de jamón (SVG propios en `public/img/deco/`).
+- **Bolas como bolas de árbol de Navidad** con gancho dorado y letra y número en dorado. Las de la N son azul noche.
+- **Fichas de marcado** a elegir en "Mis cartones": Clásica, Hallaca, Pan de jamón o Estrella. Es una preferencia de cada dispositivo (`localStorage`) y solo cambia el aspecto de la casilla marcada.
+- **Sonidos sintetizados** con Web Audio en `public/js/ui/sound.js`:
+  - giro del bombo, caída de la bola, campana de bingo, válido, falso y fanfarria;
+  - interruptor "Sonidos del juego" en jugador, panel y TV, guardado por dispositivo, encendido por defecto.
+- **Audios propios:** en `public/audio/sounds.json` se puede poner el nombre de un archivo de `public/audio/` para cada sonido. Si falla, se usa el sintetizado.
+- **Vista TV** en `/tv` (botón "📺 Vista para compartir pantalla" del panel):
+  - muestra el bombo grande, la figura y el premio, las últimas bolas, los avisos con confeti, el Salón de la Fama y el enlace para entrar;
+  - enseña solo lo que ven los jugadores: el historial si está permitido, y el premio solo si es visible o ya hay ganador.
+- **Textos con sabor local** (sala de espera, fin de ronda, Salón de la Fama vacío).
+- **Arreglo:** la caja "Figura y premio" del panel se salía de la tarjeta en escritorio. Un `fieldset` crece por defecto hasta su contenido; ahora tiene `min-width: 0`.
+
+**Archivos creados/modificados:**
+- nuevos:
+  - `public/fonts/*`, `public/img/deco/*.svg`, `public/audio/sounds.json`;
+  - `public/js/ui/sound.js`, `public/js/tv/main.js`, `public/tv.html`, `public/css/tv.css`;
+- modificados:
+  - `public/css/theme.css`, `public/css/base.css`;
+  - `public/index.html`, `public/admin.html`;
+  - `public/js/player/main.js`, `public/js/admin/main.js`;
+  - `public/js/ui/cards-panel.js`, `public/js/ui/game-events.js`, `public/js/i18n/es.js`;
+- documentación: `AGENT.md` (§4), `PLAN.md`.
+
+**Decisiones tomadas (y por qué):**
+- **Pacifico en lugar de Lobster** para el logo. Lobster tiene "Reserved Font Name", y la licencia OFL no deja publicar una versión recortada con ese nombre. Pacifico no tiene esa restricción.
+- **La vista TV usa la sesión del anfitrión y no envía nada salvo `hello`.** No hace falta tocar el servidor ni crear un rol nuevo. Se abre con `window.open` desde el panel, que copia `sessionStorage` a la ventana nueva. Abierta a mano sin sesión, pide abrirla desde el panel.
+- **La TV oculta en el navegador lo que los jugadores no ven** (premio sorpresa, historial). Recibe el estado de admin porque es el anfitrión, en su propio ordenador, quien la comparte. Por eso no se envía a nadie más.
+- **El sonido está encendido por defecto** (el plan solo pide poder silenciarlo). Solo suena después del primer toque o tecla, que es lo que exigen los navegadores. El giro no suena con "reducir movimiento".
+- **Las fichas temáticas son solo visuales y por dispositivo.** No pasan por el servidor.
+
+**Cómo probarlo en local:**
+1. `npm test` → 213 tests en verde. `npm run dev` y recargar con Ctrl+Shift+R, para que el navegador no use CSS viejo.
+2. Jugador (móvil): ver las luces arriba, la fila de adornos y el título en letra Pacifico.
+3. Pedir un cartón. Con la ronda en marcha, marcar un número y probar las fichas Hallaca, Pan de jamón y Estrella.
+4. Sacar bolas: debe sonar el giro y la caída. Cantar bingo: campana; válido o falso: su sonido; anunciar ganador: fanfarria con confeti.
+5. Quitar "Sonidos del juego": silencio total, y se recuerda al recargar.
+6. Panel → **📺 Vista para compartir pantalla**: se abre una ventana con el bombo grande, la figura y el premio (🎁 si es sorpresa), el enlace para entrar y los avisos. Compartir esa ventana en la videollamada.
+7. (Opcional) Activar "reducir movimiento" en el sistema: luces quietas y sin animaciones.
+8. (Opcional) Audios propios: copiar un `campana.mp3` en `public/audio/` y poner `"bingo": "campana.mp3"` en `public/audio/sounds.json`.
+
+**Resultado de tests:** pasan (12 archivos, 213 tests; esta fase no cambia el servidor). Además, prueba de interfaz en Chrome sin pantalla (móvil y escritorio):
+- fuentes cargadas, fichas, interruptor de sonido guardado;
+- vista TV con historial y premio oculto, TV sin sesión;
+- panel sin desbordes con 2 etapas, luces quietas con movimiento reducido;
+- sin errores de consola.
+
+**Pendiente / problemas conocidos:**
+- Partir `src/room.js` (Fase 8).
+- Los sonidos se han comprobado sin errores, pero no se han escuchado en un dispositivo real: conviene que el usuario los escuche y diga si alguno molesta.
+
+**Siguiente paso recomendado:**
+- Tras la aprobación del usuario, empezar la **Fase 8**: robustez y pruebas de carga.

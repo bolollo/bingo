@@ -63,7 +63,7 @@ bingo/
 ├─ public/                   # todo lo que se sirve al navegador
 │  ├─ index.html             # jugadores
 │  ├─ admin.html             # anfitrión (el navegador lo sirve también en /admin)
-│  ├─ css/
+│  ├─ css/                  # theme.css (variables y fuentes), base.css (componentes y decoración), tv.css
 │  ├─ js/
 │  │  ├─ shared/             # LÓGICA PURA usada por servidor y cliente (sin DOM, sin APIs de Workers)
 │  │  │  ├─ constants.js  protocol.js  cards.js  patterns.js  validate.js  prizes.js
@@ -79,10 +79,15 @@ bingo/
 │  │  ├─ ui/game-events.js   # mensajes de bingo del servidor → avisos y textos de estado (jugador y anfitrión)
 │  │  ├─ ui/hall.js          # Salón de la Fama
 │  │  ├─ ui/voice.js         # voz sintética opcional (speechSynthesis)
+│  │  ├─ ui/sound.js         # sonidos sintetizados (Web Audio), interruptor general y audios propios vía audio/sounds.json
+│  │  ├─ tv/main.js          # vista /tv para compartir pantalla (sesión del anfitrión, solo muestra lo que ven los jugadores)
 │  │  ├─ player/  admin/     # pantallas
 │  │  ├─ ui/                 # drum.js, sound.js, voice.js, confetti.js...
 │  │  └─ i18n/es.js          # TODOS los textos visibles
-│  ├─ img/  audio/  fonts/
+│  ├─ tv.html               # vista para compartir pantalla (se abre desde el panel)
+│  ├─ img/deco/             # adornos SVG propios (estrella, cuatro, maracas, pesebre, hallaca, pan de jamón)
+│  ├─ audio/sounds.json     # audios propios opcionales: nombre de archivo de public/audio/ por sonido, o null
+│  ├─ fonts/                # Nunito y Pacifico (OFL, recortadas a latín), con sus licencias
 ├─ test/                     # vitest
 └─ scripts/simulate.js       # bots por WebSocket
 ```

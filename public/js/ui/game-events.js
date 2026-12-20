@@ -35,8 +35,9 @@ export function pausedText(round, claims) {
 /**
  * @param {ReturnType<typeof import('./announce.js').createAnnouncer>} announcer
  * @param {string | null | undefined} meId
+ * @param {ReturnType<typeof import('./sound.js').createSound>} [sound]
  */
-export function createGameEvents(announcer, meId) {
+export function createGameEvents(announcer, meId, sound) {
   let me = meId;
   return {
     /** @param {string | null | undefined} id */
@@ -46,6 +47,7 @@ export function createGameEvents(announcer, meId) {
 
     /** @param {{ claim: PublicClaim }} msg */
     claimNew({ claim }) {
+      sound?.bingo();
       if (claim.auto) return; // el del anfitrión llega resuelto enseguida (claimResolved)
       announcer.show({
         title: claim.playerId === me ? es.bingo.claimedYou : es.bingo.claimed(claim.name),
@@ -57,6 +59,8 @@ export function createGameEvents(announcer, meId) {
     /** @param {{ claim: PublicClaim }} msg */
     claimResolved({ claim }) {
       const ok = claim.status === 'valid';
+      // Un bingo válido se celebra con la fanfarria al anunciar el ganador; aquí, solo un aviso corto.
+      setTimeout(() => (ok ? sound?.valid() : sound?.falso()), claim.auto ? 1200 : 0);
       const title = claim.auto
         ? ok
           ? es.bingo.hostValid(claim.name)
@@ -75,6 +79,7 @@ export function createGameEvents(announcer, meId) {
     stageWon(msg, meName) {
       const names = msg.winners.map((w) => w.name);
       const iWon = meName !== undefined && names.includes(meName);
+      sound?.fanfare();
       announcer.show({
         title: es.bingo.stageWonTitle(msg.stage, msg.stages),
         lines: [

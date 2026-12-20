@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>Pan de jamón</title>
+<path d="M6 38c0-12 10-20 26-20s26 8 26 20c0 6-6 10-26 10S6 44 6 38z" fill="#c47a2c"/>
+<path d="M6 38c0-12 10-20 26-20s26 8 26 20" fill="none" stroke="#8a4f18" stroke-width="1.6"/>
+<path d="M16 24l4 8M26 20l3 9M37 20l-1 9M47 23l-3 8" stroke="#e8a85a" stroke-width="2" stroke-linecap="round"/>
+<circle cx="45" cy="42" r="13" fill="#f3d9a4" stroke="#c47a2c" stroke-width="3"/>
+<path d="M45 42m0-1.5a1.5 1.5 0 1 1-1.5 1.5c0-3 3-4.5 5-4.5s5 2.5 5 5.5-3 7-8 7-8.5-4-8.5-8.5 4-9 9-9" fill="none" stroke="#d9727e" stroke-width="2.2" stroke-linecap="round"/>
+<circle cx="40" cy="36.5" r="1.4" fill="#3a3a1a"/><circle cx="51" cy="48" r="1.4" fill="#3a3a1a"/><circle cx="50" cy="37" r="1.1" fill="#5b2a4a"/><circle cx="39" cy="47" r="1.1" fill="#5b2a4a"/>
+</svg>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>Hallaca</title>
+<ellipse cx="32" cy="52" rx="26" ry="4" fill="#000" opacity=".15"/>
+<path d="M4 22c8-4 48-4 56 0l-2 24c-8 5-44 5-52 0z" fill="#2f7a46"/>
+<path d="M4 22c8-4 48-4 56 0-8 5-48 5-56 0z" fill="#4c9a62"/>
+<path d="M10 24c6 2 38 2 44 0M8 30c8 3 40 3 48 0M7 37c8 3 42 3 50 0M7 43c8 3 42 3 50 0" stroke="#3a8352" stroke-width="1.2" fill="none"/>
+<path d="M4 22l6 3-4 21M60 22l-6 3 4 21" fill="#256b3b"/>
+<path d="M22 18c-2 9-2 22 0 31M42 18c2 9 2 22 0 31" stroke="#e9d7b0" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+<path d="M5 33c16 4 38 4 54 0" stroke="#e9d7b0" stroke-width="2.4" fill="none"/>
+<path d="M30 24c-4-5-9-3-6 0 2 1 4 1 6 0zm4 0c4-5 9-3 6 0-2 1-4 1-6 0z" fill="none" stroke="#e9d7b0" stroke-width="1.8"/>
+</svg>

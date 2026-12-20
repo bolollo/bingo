@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#133d26">
+  <meta name="robots" content="noindex">
+  <title>Bingo Familia Llatas Plus · TV</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/tv.css">
+  <script type="module" src="/js/tv/main.js"></script>
+</head>
+<body class="page-tv">
+  <div class="lights" aria-hidden="true"></div>
+  <main class="tv">
+    <header class="tv__head">
+      <h1 class="hero__title tv__logo">Bingo Familia Llatas Plus</h1>
+      <p class="tv__status" id="tv-status" aria-live="polite"></p>
+    </header>
+    <section class="tv__stage">
+      <div class="tv__drum" id="drum"></div>
+      <aside class="tv__side">
+        <div id="round-info"></div>
+        <section class="tv__history" id="tv-history" hidden>
+          <h2 class="tv__history-title" data-i18n="tv.lastBalls"></h2>
+          <ol class="history__list" id="tv-history-list"></ol>
+        </section>
+        <section class="hall" id="hall"></section>
+      </aside>
+    </section>
+    <footer class="tv__foot">
+      <p class="tv__join" id="tv-join"></p>
+      <label class="switch switch--small">
+        <input type="checkbox" id="sound-toggle">
+        <span data-i18n="game.soundToggle"></span>
+      </label>
+    </footer>
+  </main>
+</body>
+</html>

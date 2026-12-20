@@ -1,0 +1,27 @@
+/* Vista para compartir pantalla (/tv): pensada para verse en grande y en horizontal. */
+.page-tv { padding: var(--space-4); }
+.tv { width: 100%; max-width: 1400px; display: flex; flex-direction: column; gap: var(--space-4); position: relative; z-index: 1; }
+.tv__head { text-align: center; }
+.tv__logo { font-size: clamp(2rem, 4vw, 3.4rem); margin: var(--space-3) 0 var(--space-1); }
+.tv__status { margin: 0; font-size: clamp(1.1rem, 2.2vw, 1.6rem); font-weight: 800; }
+.tv__stage { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.tv__drum { display: flex; justify-content: center; }
+.tv__drum .drum { transform: scale(1.7); transform-origin: top center; margin-bottom: 9.5rem; }
+.tv__side { display: flex; flex-direction: column; gap: var(--space-3); color: var(--color-text); }
+.tv__side .round-info, .tv__side .tv__history, .tv__side .hall {
+  background: var(--color-surface); border-radius: var(--radius-lg); padding: var(--space-3); margin: 0; box-shadow: var(--shadow-card);
+}
+.tv__side .round-info { font-size: 1.2rem; }
+.tv__side .pattern-mini { width: 7rem; }
+.tv__history-title { font-size: 1.2rem; margin: 0 0 var(--space-2); }
+.tv__history .ball--small { width: 56px; height: 56px; }
+.tv__history .ball--small .ball__number { font-size: 1.35rem; }
+.tv__side .hall__list { max-height: 16rem; overflow: auto; }
+.tv__foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.tv__join { margin: 0; font-size: clamp(1rem, 2vw, 1.4rem); font-weight: 800; color: var(--color-gold); }
+.page-tv .announce__card { width: min(44rem, 100%); font-size: 1.4rem; }
+.page-tv .announce__title { font-size: 2.2rem; }
+@media (max-width: 800px) {
+  .tv__stage { grid-template-columns: 1fr; }
+  .tv__drum .drum { transform: none; margin-bottom: 0; }
+}

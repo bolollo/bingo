@@ -10,6 +10,33 @@ import { renderCard } from './card-view.js';
 import { resolvePattern, targetCells } from '../shared/patterns.js';
 
 /** @typedef {{ id: string, grid: number[][], marks?: number[] }} PublicCard */
+
+/** Fichas de marcado disponibles: valor e icono (sin icono = la clásica, verde). */
+const FICHAS = /** @type {const} */ ([
+  ['classic', ''],
+  ['hallaca', '/img/deco/hallaca.svg'],
+  ['pan', '/img/deco/pan-de-jamon.svg'],
+  ['star', '/img/deco/star.svg'],
+]);
+const FICHA_KEY = 'bingoLlatas.ficha';
+
+function loadFicha() {
+  try {
+    const v = localStorage.getItem(FICHA_KEY);
+    return FICHAS.some(([f]) => f === v) ? /** @type {string} */ (v) : 'classic';
+  } catch {
+    return 'classic';
+  }
+}
+
+/** @param {string} v */
+function saveFicha(v) {
+  try {
+    localStorage.setItem(FICHA_KEY, v);
+  } catch {
+    // sin almacenamiento (modo privado estricto): solo dura esta visita
+  }
+}
 /** @typedef {{ row: number, col: number }} Cell */
 
 /**
@@ -58,6 +85,7 @@ export function createCardsPanel(container, { send }) {
 
   // ── Estructura ──
   const root = el('section', 'cards-panel');
+  root.dataset.ficha = loadFicha();
   const head = el('div', 'cards-panel__head');
   const title = el('h3', 'cards-panel__title', es.cards.title);
   const count = el('span', 'cards-panel__count');
@@ -126,7 +154,36 @@ export function createCardsPanel(container, { send }) {
   edActions.append(saveBtn, clearAllBtn, cancelBtn);
   editor.append(edTitle, edHint, edCard, picker, edError, edActions);
 
-  root.append(head, bingoZone, autoLabel, autoHint, lockedNote, emptyNote, carousel, error, addZone, editor);
+  // Ficha con la que se marcan los números (solo estética; se guarda en este dispositivo).
+  const fichaPicker = el('fieldset', 'ficha-picker');
+  fichaPicker.append(el('legend', 'ficha-picker__label', es.cards.fichaLabel));
+  const fichaGroup = `ficha-${Math.random().toString(36).slice(2, 8)}`; // panel del jugador y del anfitrión en la misma página
+  for (const [value, icon] of FICHAS) {
+    const opt = el('label', 'ficha-picker__opt');
+    const input = /** @type {HTMLInputElement} */ (el('input'));
+    input.type = 'radio';
+    input.name = fichaGroup;
+    input.value = value;
+    input.checked = root.dataset.ficha === value;
+    input.addEventListener('change', () => {
+      root.dataset.ficha = value;
+      saveFicha(value);
+    });
+    const face = el('span');
+    if (icon) {
+      const img = /** @type {HTMLImageElement} */ (el('img'));
+      img.src = icon;
+      img.alt = '';
+      face.append(img);
+    } else {
+      face.append(el('i', 'ficha-dot'));
+    }
+    face.append(/** @type {Record<string, string>} */ (es.cards.fichas)[value]);
+    opt.append(input, face);
+    fichaPicker.append(opt);
+  }
+
+  root.append(head, bingoZone, fichaPicker, autoLabel, autoHint, lockedNote, emptyNote, carousel, error, addZone, editor);
   container.replaceChildren(root);
 
   // ── Pintado ──
@@ -141,6 +198,7 @@ export function createCardsPanel(container, { send }) {
     emptyNote.hidden = n > 0 || locked;
     autoInput.checked = data.autoMark;
     renderBingo(playing, n);
+    fichaPicker.hidden = n === 0;
     // El interruptor solo aparece si el anfitrión permite el marcado automático.
     autoLabel.hidden = !data.allowAutoMark;
     autoHint.hidden = !data.allowAutoMark;

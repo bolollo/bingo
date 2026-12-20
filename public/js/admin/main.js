@@ -11,6 +11,7 @@ import { MAX_BALL_SECONDS, MAX_CARDS_LIMIT, MIN_BALL_SECONDS, MIN_DRAW_GAP_MS, S
 import { createDrum, renderBall } from '../ui/drum.js';
 import { createBoard } from '../ui/board.js';
 import { createVoice } from '../ui/voice.js';
+import { createSound } from '../ui/sound.js';
 import { createSetupBox } from './setup-box.js';
 import { ballPool } from '../shared/patterns.js';
 import { createClaimsView } from './claims-view.js';
@@ -88,11 +89,17 @@ const app = { code: '', socket: null, host: null };
 
 const cardsPanel = createCardsPanel($('host-cards'), { send: (msg) => app.socket?.send(msg) });
 const voice = createVoice();
-const drum = createDrum($('drum'), { onReveal: (ball) => voice.speakBall(ball) });
+const sound = createSound();
+const drum = createDrum($('drum'), {
+  onReveal: (ball) => {
+    sound.drop();
+    voice.speakBall(ball);
+  },
+});
 const board = createBoard($('board'));
 const setupBox = createSetupBox($('setup-box'), { send: (msg) => app.socket?.send(msg) });
 const claimsView = createClaimsView($('claims'), { send: (msg) => app.socket?.send(msg) });
-const events = createGameEvents(createAnnouncer(), null);
+const events = createGameEvents(createAnnouncer(), null, sound);
 
 /** Estado de la partida que ve el anfitrión (siempre con historial). */
 const game = {
@@ -354,6 +361,7 @@ function onMessage(msg) {
       game.history.push(msg.ball);
       startCooldown();
       drum.spin(msg.ball, msg.spinMs, game.displayMs);
+      if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) sound.spin(msg.spinMs);
       renderGame(); // el anfitrión ve la bola en el tablero al instante
       break;
     case S2C.BALL_UNDONE:
@@ -528,7 +536,14 @@ ui.cancelRoundBtn.addEventListener('click', () => {
   app.socket?.send({ t: C2S.ROUND_CANCEL });
 });
 ui.voiceToggle.addEventListener('change', () => voice.setEnabled(ui.voiceToggle.checked));
+const soundToggle = /** @type {HTMLInputElement} */ ($('sound-toggle'));
+soundToggle.checked = sound.enabled;
+soundToggle.addEventListener('change', () => sound.setEnabled(soundToggle.checked));
 
+// Vista TV: ventana nueva de la misma pestaña (hereda la sesión de sessionStorage).
+$('tv-btn').addEventListener('click', () => {
+  window.open(`/tv?sala=${encodeURIComponent(app.code)}`, 'bingo-tv');
+});
 ui.copyBtn.addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(ui.link.value);

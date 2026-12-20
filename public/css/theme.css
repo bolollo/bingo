@@ -1,4 +1,21 @@
 /* Tema: todo color, fuente y radio sale de aquí. Cambiar el tema = tocar solo :root. */
+
+/* Fuentes OFL autoalojadas (recortadas a latín + español). Licencias en /fonts/*-OFL.txt. */
+@font-face {
+  font-family: "Nunito";
+  src: url("/fonts/nunito-latin.woff2") format("woff2");
+  font-weight: 200 1000;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pacifico";
+  src: url("/fonts/pacifico-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --color-red: #b3122e;        /* rojo navideño */
   --color-red-dark: #7d0c20;
@@ -7,6 +24,12 @@
   --color-gold: #e0b43c;       /* dorado */
   --color-cream: #fbf4e4;      /* crema */
   --color-ink: #2a1a12;
+  --color-night: #1b2f5b;      /* azul de noche de diciembre (bolas de la N) */
+  --color-night-dark: #101d3b;
+  --color-light-1: #ffd75e;    /* bombillos de la guirnalda */
+  --color-light-2: #ff5a5f;
+  --color-light-3: #5ee08f;
+  --color-light-4: #6fb7ff;
 
   --color-bg: var(--color-green-dark);
   --color-surface: var(--color-cream);
@@ -16,9 +39,11 @@
   --color-ok: #2e8b57;
   --color-error: var(--color-red);
 
-  /* Fuentes del sistema hasta la Fase 7 (luego, fuentes OFL autoalojadas en public/fonts/) */
-  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: Georgia, "Times New Roman", serif;
+  /* Nunito para todo (redonda y muy legible, también los números); Pacifico solo para el logotipo y los anuncios. */
+  --font-body: "Nunito", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-display: "Nunito", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-logo: "Pacifico", "Brush Script MT", cursive;
+  --weight-display: 900;
 
   --radius-sm: 6px;
   --radius-md: 12px;

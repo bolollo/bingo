@@ -10,22 +10,23 @@ body {
   font-size: var(--font-size-base);
   line-height: 1.5;
   color: var(--color-text-on-dark);
-  background:
-    radial-gradient(circle at 20% 10%, rgb(224 180 60 / 0.18), transparent 40%),
-    radial-gradient(circle at 80% 90%, rgb(179 18 46 / 0.25), transparent 45%),
-    var(--color-bg);
+  /* El fondo (cielo con estrellas) está en la sección de decoración, al final. */
   display: flex;
   flex-direction: column;
   align-items: center;
   padding: var(--space-4) var(--space-3);
 }
 
-h1, h2, h3 { font-family: var(--font-display); line-height: 1.15; margin: 0 0 var(--space-2); }
+h1, h2, h3 { font-family: var(--font-display); font-weight: var(--weight-display); line-height: 1.15; margin: 0 0 var(--space-2); }
 
 .app { width: 100%; max-width: 32rem; display: flex; flex-direction: column; gap: var(--space-4); }
 
 .hero { text-align: center; padding-top: var(--space-4); }
-.hero__title { font-size: clamp(2rem, 9vw, 3rem); color: var(--color-gold); }
+.hero__title {
+  font-family: var(--font-logo); font-weight: 400;
+  font-size: clamp(2.1rem, 10vw, 3.2rem); line-height: 1.25; color: var(--color-gold);
+  text-shadow: 0 2px 0 var(--color-red-dark), 0 0 18px rgb(224 180 60 / 0.35);
+}
 .hero__subtitle { margin: 0; opacity: 0.9; }
 
 .card {
@@ -281,7 +282,7 @@ button.bingo-card__cell { cursor: pointer; }
 @keyframes drum-spin { to { transform: rotate(1080deg); } }
 @keyframes drum-jiggle { to { transform: translate(3px, -7px); } }
 
-/* Bola-adorno (el diseño definitivo llega en la Fase 7) */
+/* Bola de árbol de Navidad: letra y número en dorado */
 .ball {
   --ball-color: var(--color-red);
   --ball-dark: var(--color-red-dark);
@@ -296,19 +297,33 @@ button.bingo-card__cell { cursor: pointer; }
   background:
     radial-gradient(circle at 32% 26%, rgb(255 255 255 / 0.55), transparent 28%),
     radial-gradient(circle at 50% 40%, var(--ball-color), var(--ball-dark));
-  box-shadow: 0 8px 20px rgb(0 0 0 / 0.3), inset 0 -6px 12px rgb(0 0 0 / 0.25);
+  box-shadow: 0 8px 20px rgb(0 0 0 / 0.3), inset 0 -6px 12px rgb(0 0 0 / 0.25), inset 0 0 0 3px rgb(224 180 60 / 0.35);
+  text-shadow: 0 1px 0 rgb(0 0 0 / 0.35);
 }
+.ball__number { font-weight: 900; }
+.ball__letter { font-weight: 900; letter-spacing: 0.05em; }
 .ball::before { /* tapa del adorno */
   content: '';
   position: absolute;
   top: -9%; left: 50%;
   width: 24%; height: 12%;
   transform: translateX(-50%);
-  background: var(--color-gold);
+  background: linear-gradient(90deg, #a5801f, var(--color-gold) 45%, #fff2c4 55%, var(--color-gold) 70%, #a5801f);
   border-radius: 3px 3px 2px 2px;
 }
+.ball::after { /* argolla del adorno */
+  content: '';
+  position: absolute;
+  top: -17%; left: 50%;
+  width: 11%; height: 10%;
+  transform: translateX(-50%);
+  border: 2px solid var(--color-gold);
+  border-bottom: 0;
+  border-radius: 50% 50% 0 0;
+}
+.ball--small::after { display: none; }
 .ball[data-letter="I"], .ball[data-letter="O"] { --ball-color: var(--color-green); --ball-dark: var(--color-green-dark); }
-.ball[data-letter="N"] { --ball-color: var(--color-gold); --ball-dark: #a5801f; --ball-text: var(--color-red-dark); }
+.ball[data-letter="N"] { --ball-color: var(--color-night); --ball-dark: var(--color-night-dark); }
 .ball--big { width: 170px; height: 170px; animation: ball-pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1); }
 .ball--big .ball__letter { font-size: 1.75rem; }
 .ball--big .ball__number { font-size: 4.25rem; font-variant-numeric: tabular-nums; }
@@ -395,7 +410,7 @@ button.bingo-card__cell { cursor: pointer; }
 .btn--bingo {
   min-height: 72px;
   background: var(--color-gold); border-color: var(--color-red-dark); color: var(--color-red-dark);
-  font-family: var(--font-display); font-size: 1.75rem; font-weight: 700; letter-spacing: 0.04em;
+  font-family: var(--font-logo); font-size: 1.9rem; font-weight: 400; letter-spacing: 0.02em;
   box-shadow: 0 4px 0 var(--color-red-dark);
 }
 .btn--bingo:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 2px 0 var(--color-red-dark); }
@@ -428,7 +443,7 @@ button.bingo-card__cell { cursor: pointer; }
 .announce__card[data-tone="ok"] { border-color: var(--color-ok); }
 .announce__card[data-tone="bad"] { border-color: var(--color-red); }
 .announce__card[data-tone="win"] { border-width: 4px; }
-.announce__title { margin: 0 0 var(--space-2); font-family: var(--font-display); font-size: 1.375rem; font-weight: 700; overflow-wrap: anywhere; }
+.announce__title { margin: 0 0 var(--space-2); font-family: var(--font-logo); font-weight: 400; font-size: 1.375rem; font-weight: 700; overflow-wrap: anywhere; }
 .announce__body p { margin: var(--space-1) 0; font-weight: 600; overflow-wrap: anywhere; }
 .announce__card .btn { margin-top: var(--space-2); }
 .announce__card:not([data-tone="win"]) .btn { display: none; }
@@ -469,6 +484,86 @@ button.bingo-card__cell { cursor: pointer; }
 .claim__verdict.is-bad { color: var(--color-red); }
 .claim .bingo-card { max-width: 20rem; }
 
+/* Un fieldset crece por defecto hasta su contenido (min-content): con selects de textos largos se salía de la caja. */
+fieldset { min-width: 0; }
+select { max-width: 100%; }
 .stage-editor { border: 2px dashed rgb(42 26 18 / 0.2); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); margin: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .stage-editor:has(> .stage-editor__legend[hidden]) { border: 0; padding: 0; }
 .stage-editor__legend { font-weight: 700; padding: 0 var(--space-1); }
+
+/* ───────────── Decoración navideña (Fase 7) ───────────── */
+/* Cielo de diciembre: estrellitas fijas detrás de todo. */
+body {
+  background:
+    radial-gradient(1.5px 1.5px at 12% 18%, rgb(255 255 255 / 0.7), transparent 60%),
+    radial-gradient(1px 1px at 72% 12%, rgb(255 255 255 / 0.6), transparent 60%),
+    radial-gradient(1.5px 1.5px at 88% 38%, rgb(255 255 255 / 0.5), transparent 60%),
+    radial-gradient(1px 1px at 30% 55%, rgb(255 255 255 / 0.45), transparent 60%),
+    radial-gradient(1.5px 1.5px at 55% 80%, rgb(255 255 255 / 0.4), transparent 60%),
+    radial-gradient(1px 1px at 8% 88%, rgb(255 255 255 / 0.5), transparent 60%),
+    radial-gradient(circle at 20% 10%, rgb(224 180 60 / 0.18), transparent 40%),
+    radial-gradient(circle at 80% 90%, rgb(179 18 46 / 0.25), transparent 45%),
+    var(--color-bg);
+  background-attachment: fixed;
+}
+
+/* Guirnalda de bombillos arriba: dos capas que parpadean a destiempo. */
+.lights {
+  position: absolute; top: 0; left: 0; right: 0; height: 34px;
+  pointer-events: none; z-index: 0;
+  background: radial-gradient(60px 26px at 30px -6px, transparent 23px, rgb(20 20 20 / 0.55) 24px, transparent 25.5px) 0 0 / 60px 34px repeat-x;
+}
+.lights::before, .lights::after {
+  content: ''; position: absolute; inset: 0;
+  background-repeat: repeat-x;
+  background-size: 120px 34px;
+  animation: twinkle 1.6s ease-in-out infinite alternate;
+}
+.lights::before {
+  background-image:
+    radial-gradient(5px 7px at 30px 22px, var(--color-light-1) 90%, transparent),
+    radial-gradient(5px 7px at 90px 22px, var(--color-light-3) 90%, transparent);
+  filter: drop-shadow(0 0 4px var(--color-light-1));
+}
+.lights::after {
+  background-image:
+    radial-gradient(5px 7px at 60px 23px, var(--color-light-2) 90%, transparent),
+    radial-gradient(5px 7px at 120px 23px, var(--color-light-4) 90%, transparent);
+  filter: drop-shadow(0 0 4px var(--color-light-2));
+  animation-delay: 0.8s;
+}
+@keyframes twinkle { from { opacity: 1; } to { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .lights::before, .lights::after { animation: none; } }
+
+.deco-row { display: flex; justify-content: center; gap: var(--space-2); margin-top: var(--space-2); }
+.deco-row img { width: 36px; height: 36px; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.35)); }
+.app { position: relative; z-index: 1; }
+
+/* Fichas de marcado (preferencia de cada dispositivo) */
+.ficha-picker { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; border: 0; padding: 0; margin: 0; }
+.ficha-picker__label { font-weight: 600; font-size: 0.9375rem; }
+.ficha-picker__opt { position: relative; }
+.ficha-picker__opt input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.ficha-picker__opt span {
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  min-height: 40px; padding: 0 var(--space-2);
+  border: 2px solid rgb(42 26 18 / 0.2); border-radius: var(--radius-round); background: #fff;
+  font-size: 0.875rem; font-weight: 700;
+}
+.ficha-picker__opt img { width: 22px; height: 22px; }
+.ficha-picker__opt input:checked + span { border-color: var(--color-green); background: var(--color-target); }
+.ficha-picker__opt input:focus-visible + span { outline: 3px solid var(--color-accent); outline-offset: 2px; }
+.ficha-dot { width: 18px; height: 18px; border-radius: 50%; background: var(--color-green); box-shadow: inset 0 0 0 3px var(--color-gold); }
+
+.cards-panel[data-ficha="hallaca"] .bingo-card__cell.is-marked:not(.bingo-card__cell--free),
+.cards-panel[data-ficha="pan"] .bingo-card__cell.is-marked:not(.bingo-card__cell--free),
+.cards-panel[data-ficha="star"] .bingo-card__cell.is-marked:not(.bingo-card__cell--free) {
+  background-color: var(--color-cream);
+  background-position: center; background-repeat: no-repeat; background-size: 92%;
+  color: var(--color-ink);
+  box-shadow: inset 0 0 0 3px var(--color-gold);
+  text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 6px #fff;
+}
+.cards-panel[data-ficha="hallaca"] .bingo-card__cell.is-marked:not(.bingo-card__cell--free) { background-image: url("/img/deco/hallaca.svg"); }
+.cards-panel[data-ficha="pan"] .bingo-card__cell.is-marked:not(.bingo-card__cell--free) { background-image: url("/img/deco/pan-de-jamon.svg"); }
+.cards-panel[data-ficha="star"] .bingo-card__cell.is-marked:not(.bingo-card__cell--free) { background-image: url("/img/deco/star.svg"); }

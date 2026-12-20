@@ -12,6 +12,7 @@
   <script type="module" src="/js/admin/main.js"></script>
 </head>
 <body class="page-admin">
+  <div class="lights" aria-hidden="true"></div>
   <p class="banner" id="conn-banner" role="status" aria-live="polite" hidden>
     <span id="conn-text"></span>
   </p>
@@ -20,6 +21,14 @@
     <header class="hero">
       <h1 class="hero__title">Bingo Familia Llatas Plus</h1>
       <p class="hero__subtitle" data-i18n="admin.subtitle"></p>
+      <div class="deco-row" aria-hidden="true">
+        <img src="/img/deco/star.svg" alt="" width="36" height="36">
+        <img src="/img/deco/cuatro.svg" alt="" width="36" height="36">
+        <img src="/img/deco/maracas.svg" alt="" width="36" height="36">
+        <img src="/img/deco/pesebre.svg" alt="" width="36" height="36">
+        <img src="/img/deco/hallaca.svg" alt="" width="36" height="36">
+        <img src="/img/deco/pan-de-jamon.svg" alt="" width="36" height="36">
+      </div>
     </header>
 
     <!-- Login -->
@@ -102,6 +111,10 @@
         </div>
         <p class="form__error" id="game-error" role="alert"></p>
         <label class="switch switch--small">
+          <input type="checkbox" id="sound-toggle">
+          <span data-i18n="game.soundToggle"></span>
+        </label>
+        <label class="switch switch--small">
           <input type="checkbox" id="voice-toggle">
           <span data-i18n="game.voiceToggle"></span>
         </label>
@@ -117,7 +130,9 @@
       </label>
       <div class="row">
         <button class="btn" type="button" id="copy-btn" data-i18n="admin.copy"></button>
+        <button class="btn" type="button" id="tv-btn" data-i18n="admin.tvOpen"></button>
       </div>
+      <p class="field__hint" data-i18n="admin.tvHint"></p>
 
       <fieldset class="box" id="host-box">
         <legend class="box__title">

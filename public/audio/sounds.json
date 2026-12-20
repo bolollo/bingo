@@ -1,0 +1,9 @@
+{
+  "_ayuda": "Para usar un audio propio, copia el archivo en esta carpeta (public/audio/) y escribe aquí su nombre, p. ej. \"bingo\": \"campana.mp3\". Con null se usa el sonido sintetizado. Formatos: mp3, ogg, wav, m4a o webm. Solo audios propios o con licencia libre.",
+  "spin": null,
+  "drop": null,
+  "bingo": null,
+  "valid": null,
+  "falso": null,
+  "fanfare": null
+}

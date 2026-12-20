@@ -11,6 +11,7 @@
   <script type="module" src="/js/player/main.js"></script>
 </head>
 <body>
+  <div class="lights" aria-hidden="true"></div>
   <p class="banner" id="conn-banner" role="status" aria-live="polite" hidden>
     <span id="conn-text"></span>
     <button type="button" class="btn btn--small" id="conn-action" hidden></button>
@@ -20,6 +21,14 @@
     <header class="hero">
       <h1 class="hero__title">Bingo Familia Llatas Plus</h1>
       <p class="hero__subtitle" data-i18n="tagline"></p>
+      <div class="deco-row" aria-hidden="true">
+        <img src="/img/deco/star.svg" alt="" width="36" height="36">
+        <img src="/img/deco/cuatro.svg" alt="" width="36" height="36">
+        <img src="/img/deco/maracas.svg" alt="" width="36" height="36">
+        <img src="/img/deco/pesebre.svg" alt="" width="36" height="36">
+        <img src="/img/deco/hallaca.svg" alt="" width="36" height="36">
+        <img src="/img/deco/pan-de-jamon.svg" alt="" width="36" height="36">
+      </div>
     </header>
 
     <!-- Pantalla de entrada -->
@@ -54,6 +63,10 @@
         <ol class="history__list" id="history-list"></ol>
       </div>
 
+      <label class="switch switch--small">
+        <input type="checkbox" id="sound-toggle">
+        <span data-i18n="game.soundToggle"></span>
+      </label>
       <label class="switch switch--small" id="voice-field">
         <input type="checkbox" id="voice-toggle">
         <span data-i18n="game.voiceToggle"></span>

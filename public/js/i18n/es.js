@@ -46,6 +46,8 @@ export const es = Object.freeze({
     locked: 'La ronda está en curso: tus cartones quedan bloqueados hasta la próxima. ¡Toca los números que vayan saliendo!',
     lockedOver: 'Terminó la ronda. Podrás cambiar tus cartones cuando el anfitrión prepare la siguiente.',
     lockedNoCards: 'La ronda ya empezó. Prepárate: podrás pedir cartones para la siguiente.',
+    fichaLabel: 'Ficha para marcar',
+    fichas: { classic: 'Clásica', hallaca: 'Hallaca', pan: 'Pan de jamón', star: 'Estrella' },
     autoMark: 'Marcar automáticamente',
     autoMarkHint: 'Si lo activas, tus cartones se marcan solos al salir cada número.',
     atLimit: (/** @type {number} */ max) => `Ya tienes los ${max} cartones permitidos.`,
@@ -76,18 +78,19 @@ export const es = Object.freeze({
   },
 
   game: {
-    statusLobby: 'Esperando a que el anfitrión arranque la partida…',
+    statusLobby: 'Calentando el cuatro… Esperando a que el anfitrión arranque la partida.',
     statusPlaying: (/** @type {number} */ round, /** @type {number} */ count) =>
       `¡Ronda ${round} en marcha! ${count === 0 ? 'Todavía no ha salido ninguna bola.' : count === 1 ? 'Ha salido 1 bola.' : `Han salido ${count} bolas.`}`,
     statusPaused: (/** @type {number} */ round) => `Ronda ${round} en pausa.`,
     statusVerifying: (/** @type {string} */ names) => `⏸️ Partida en pausa: verificando el bingo de ${names}…`,
     statusWinnerPending: '⏸️ ¡Hay bingo! Esperando a que el anfitrión anuncie el ganador…',
-    statusOver: (/** @type {number} */ round) => `Terminó la ronda ${round}.`,
+    statusOver: (/** @type {number} */ round) => `Terminó la ronda ${round}. ¡Que siga la parranda!`,
     ballLabel: (/** @type {string} */ letter, /** @type {number} */ n) => `${letter} ${n}`,
     historyTitle: 'Han salido',
     boardLabel: 'Tablero de bolas del 1 al 75',
     boardCalled: (/** @type {number} */ n) => `${n}, cantada`,
     voiceToggle: 'Voz que canta los números',
+    soundToggle: 'Sonidos del juego',
     voiceUnsupported: 'Este navegador no tiene voz sintética.',
   },
 
@@ -118,9 +121,17 @@ export const es = Object.freeze({
     ok: '¡Dale!',
   },
 
+  tv: {
+    title: 'Bingo Familia Llatas Plus · TV',
+    noSession: 'Abre esta vista desde el panel del anfitrión, con el botón "📺 Vista para compartir pantalla".',
+    joinHint: (/** @type {string} */ url) => `¿Quieres jugar? Entra en ${url}`,
+    lastBalls: 'Últimas bolas',
+    connecting: 'Conectando…',
+  },
+
   hall: {
     title: '🏆 Salón de la Fama',
-    empty: 'Todavía no hay ganadores en esta sesión.',
+    empty: 'Todavía no hay ganadores. ¡La hallaca está esperando dueño!',
     entry: (/** @type {number} */ round, /** @type {number} */ stage, /** @type {number} */ stages) =>
       stages > 1 ? `Ronda ${round} · etapa ${stage + 1}` : `Ronda ${round}`,
     and: ' y ',
@@ -331,6 +342,8 @@ export const es = Object.freeze({
     allowAutoMarkLabel: 'Los jugadores pueden marcar automáticamente',
     disqualifyLabel: 'Quien cante un bingo falso queda fuera de esa ronda',
     resetRoom: 'Reiniciar sala',
+    tvOpen: '📺 Vista para compartir pantalla',
+    tvHint: 'Abre una ventana limpia con el bombo, la bola y los anuncios, para compartirla en la videollamada. Muestra solo lo que pueden ver los jugadores.',
     resetConfirm: '¿Reiniciar la sala? Se anula la ronda en curso y se borra el Salón de la Fama. Los jugadores y sus cartones se quedan.',
     hostStopConfirm: 'Hay una ronda en marcha: si dejas de jugar, tus cartones se retiran de esta ronda. ¿Seguro?',
     pause: 'Pausar',
