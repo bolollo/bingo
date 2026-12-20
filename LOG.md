@@ -71,6 +71,30 @@
 
 ---
 
+## [2026-12-20] Cambio de plan — El anfitrión también puede jugar
+**Agente/herramienta:** Claude (chat web), antes de empezar la Fase 0.
+
+**Qué se hizo:**
+- A petición del usuario, se cambió la decisión "el admin no juega" por "el admin puede jugar (opcional)".
+- Se actualizaron `PLAN.md` (decisiones, §3.4, nueva §3.8, estado, mensajes, privacidad, fases 2, 3, 6 y 8, riesgos) y `AGENT.md` (§1, §5 y §6).
+
+**Decisiones tomadas (y por qué):**
+- Interruptor "Jugar yo también" en el panel del admin (`settings.hostPlays`), con registro de jugador `isHost` ligado a la sesión de admin. Un solo socket, dos roles.
+- Para evitar conflicto de intereses, el anfitrión **no puede validar sus propios bingos**: el servidor aplica su cálculo y lo anuncia a todos.
+- La ventaja de conocer las bolas (porque las saca) se acepta como inherente al rol.
+- UI: pestañas "Control" y "Mis cartones" en el panel del admin, reutilizando los componentes de cartones de los jugadores.
+
+**Archivos modificados:** `PLAN.md`, `AGENT.md`, `LOG.md`.
+
+**Cómo probarlo en local:** no aplica todavía (no hay código).
+
+**Pendiente / problemas conocidos:** ninguno nuevo.
+
+**Siguiente paso recomendado:**
+- Empezar la **Fase 0** de `PLAN.md` (sin cambios).
+
+---
+
 ## [2026-12-20] Fase 0 — Andamiaje y entorno local
 **Agente/herramienta:** Claude Code (VS Code)
 

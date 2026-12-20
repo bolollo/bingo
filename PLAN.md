@@ -24,7 +24,7 @@ Un bingo online, gratuito y de temática navideña venezolana, para que una fami
 | Voz sintética | Opcional, **desactivada por defecto**, y es una preferencia de cada dispositivo. El anfitrión canta en la videollamada |
 | Premios | Virtuales (ver catálogo) |
 | Idioma | Solo español |
-| Admin juega | No. El admin es anfitrión |
+| Admin juega | **Sí, opcional.** Interruptor "Jugar yo también": el anfitrión juega con sus propios cartones. Para evitar conflicto de intereses, el servidor resuelve automáticamente sus propios bingos (ver 3.4 y 3.8) |
 | Bingo falso | Aviso al jugador y, si el admin lo activa, queda inhabilitado esa ronda |
 
 ## 3. Reglas del juego (especificación)
@@ -57,6 +57,7 @@ Un bingo online, gratuito y de temática navideña venezolana, para que una fami
 5. Si hay varias reclamaciones seguidas, se revisan por orden de llegada. Varias válidas = **empate**, el premio se comparte.
 6. Al resolver todas: si hubo al menos una válida, el admin cierra la ronda (se anuncia ganador/es, confeti, Salón de la Fama). Si todas fueron falsas, se reanuda la partida.
 7. Reclamaciones recibidas con la ronda ya cerrada se rechazan.
+8. Si quien canta bingo es **el propio anfitrión** (cuando juega), el admin no puede resolverlo: el servidor aplica su cálculo (válido o falso) y lo anuncia a todos. Ver 3.8.
 
 ### 3.5 Estados de sala
 `lobby` → `playing` ⇄ `paused` → `round_over` → (nueva ronda) → `lobby`
@@ -97,6 +98,16 @@ Archivo `public/js/shared/prizes.js`. El admin puede elegir uno del catálogo, e
 
 Ideas futuras (no en el alcance inicial): bola comodín para la siguiente ronda, ruleta de premios animada.
 
+### 3.8 El anfitrión también juega (opcional)
+- **Interruptor** "Jugar yo también" en el panel del admin (`settings.hostPlays`). Al activarlo se pide el nombre con el que aparecerá (defecto "Anfitrión"), con la misma regla de nombre único de la sala.
+- Se crea un registro de jugador especial (`isHost: true`) ligado a la sesión de admin. **El mismo socket** (autenticado con el token de admin) puede enviar mensajes de admin y, mientras `hostPlays` esté activo, también mensajes de jugador. Si se desconecta y vuelve, conserva cartones y marcas.
+- Aparece en la lista de jugadores con una insignia (👑). Mismas reglas de cartones que los demás: límite, tres formas de crearlos, bloqueo al empezar la ronda, marcado manual o automático.
+- **UI:** el panel de admin tiene dos pestañas, **Control** y **Mis cartones**. En pantallas anchas, "Mis cartones" puede ir en una columna lateral. El botón "¡BINGO!" funciona igual que para los demás.
+- **Imparcialidad:** el anfitrión **no puede validar ni rechazar sus propias reclamaciones**. El servidor aplica su cálculo y lo anuncia a todos ("El anfitrión cantó bingo: ¡VÁLIDO!"). Las reclamaciones de los demás las sigue resolviendo el admin. Si hay empate con otro jugador, se comparte el premio.
+- **Ventaja inherente:** el anfitrión conoce todas las bolas porque las saca él. Se acepta como parte del rol. Su marcado sigue siendo solo de números cantados, y no puede ver los cartones de otros salvo los de quien canta bingo.
+- **Cambios en mitad de una ronda:** desactivar "Jugar yo también" durante una ronda pide confirmación y retira sus cartones de esa ronda. Activarlo durante una ronda no le da cartones hasta la siguiente (igual que a quien entra tarde).
+- **Premios:** puede ganar como cualquiera y sale en el Salón de la Fama.
+
 ## 4. Arquitectura
 
 ### 4.1 Flujo general
@@ -113,7 +124,8 @@ Un Durable Object por sala (`idFromName(codigo)`). Usar la **WebSocket Hibernati
 ### 4.2 Estado de la sala (boceto)
 `{ code, createdAt, lastActivity, status, settings, patternId/custom, prize, round, balls[], remaining[], players{}, cards{}, claims[], winners[], hallOfFame[] }`
 
-`settings`: `maxCardsPerPlayer`, `ballDisplaySeconds`, `showHistoryToPlayers`, `disqualifyOnFalseBingo`, `maxPlayers`.
+`settings`: `maxCardsPerPlayer`, `ballDisplaySeconds`, `showHistoryToPlayers`, `disqualifyOnFalseBingo`, `maxPlayers`, `hostPlays`.
+Cada entrada de `players` incluye `isHost` (verdadero solo para el registro del anfitrión).
 
 ### 4.3 Mensajes (boceto; se fija en la Fase 1 y se documenta en `AGENT.md`)
 Formato `{ t: "tipo", ... }`.
@@ -122,11 +134,11 @@ Formato `{ t: "tipo", ... }`.
 |---|---|
 | Cliente → servidor (todos) | `hello {role, sala, name?, playerToken?, adminToken?}` |
 | Jugador → servidor | `cards.random {count}` · `cards.mixed {fixed}` · `cards.manual {grid}` · `cards.remove {cardId}` · `mark {cardId, row, col}` · `prefs {autoMark}` · `bingo.claim {cardId}` |
-| Admin → servidor | `settings.update` · `pattern.set` · `prize.set` · `round.start` · `ball.draw` · `ball.undo` · `round.pause` · `round.resume` · `claim.resolve {claimId, valid}` · `round.close` · `round.next` · `player.kick {playerId}` |
+| Admin → servidor | `settings.update` · `host.play {enabled, name?}` · `pattern.set` · `prize.set` · `round.start` · `ball.draw` · `ball.undo` · `round.pause` · `round.resume` · `claim.resolve {claimId, valid}` · `round.close` · `round.next` · `player.kick {playerId}` |
 | Servidor → clientes | `state` (instantánea personalizada por rol) · `players` · `ball.drawn {ball}` · `claim.pending` · `claim.resolved` · `round.won {winners, prize}` · `error {code}` |
 
 ### 4.4 Privacidad de la información
-El servidor envía a cada jugador **solo**: su estado, sus cartones y marcas, la última bola (y el historial únicamente si el admin lo permite), la figura/premio actual y la lista de nombres conectados.
+El servidor envía a cada jugador **solo**: su estado, sus cartones y marcas, la última bola (y el historial únicamente si el admin lo permite), la figura/premio actual y la lista de nombres conectados. El socket del anfitrión recibe además todo lo de admin; si `hostPlays` está activo, recibe también su propia vista de jugador (sus cartones y marcas).
 
 ## 5. Fases
 
@@ -165,6 +177,7 @@ El servidor envía a cada jugador **solo**: su estado, sus cartones y marcas, la
 - [ ] `admin.html`: login, "Crear sala" (devuelve código y enlace copiable), panel con lista de jugadores y opción de expulsar.
 - [ ] Autorización de mensajes de admin en el servidor. Tests de rechazo de acciones sin permiso.
 - [ ] Cierre/reapertura del panel conserva la sesión (token en `sessionStorage`).
+- [ ] Interruptor "Jugar yo también" (ver 3.8): registro de jugador `isHost`, nombre único, el socket de admin acepta mensajes de jugador solo si `hostPlays` está activo, reconexión conserva su identidad. Tests de permisos.
 
 **Aceptación:** sin login no se crea sala ni se ejecutan acciones de admin; con login sí. Probar enviando manualmente un mensaje de admin desde un jugador: se rechaza.
 
@@ -175,6 +188,7 @@ El servidor envía a cada jugador **solo**: su estado, sus cartones y marcas, la
 - [ ] UI: elegir cuántos aleatorios; modo mixto; constructor manual con selector por columna; borrar y regenerar un cartón.
 - [ ] Vista de "mis cartones" (carrusel horizontal en móvil).
 - [ ] Bloqueo de cambios al empezar la ronda.
+- [ ] Pestaña "Mis cartones" en el panel del admin reutilizando los mismos componentes de cartones que los jugadores (solo visible con `hostPlays` activo).
 
 **Aceptación:** se pueden crear cartones de las tres formas; los inválidos se rechazan con mensaje claro; el límite se respeta.
 
@@ -207,6 +221,7 @@ El servidor envía a cada jugador **solo**: su estado, sus cartones y marcas, la
 - [ ] Cierre de ronda: anuncio a todos, confeti, premio, **Salón de la Fama** de la sesión.
 - [ ] Siguiente ronda (reinicia bolas y marcas, conserva cartones), pausa/reanudar, reiniciar sala.
 - [ ] Tests de reclamaciones concurrentes y de los estados de sala.
+- [ ] Reclamaciones del anfitrión: resolución automática por el servidor, el admin no puede anularla, anuncio a todos y empate con otro jugador. Tests.
 
 **Aceptación:** se juega una ronda completa con varios jugadores, incluyendo un bingo falso y un empate.
 
@@ -227,7 +242,7 @@ El servidor envía a cada jugador **solo**: su estado, sus cartones y marcas, la
 - [ ] Wake Lock para que la pantalla no se apague.
 - [ ] Manejo de desconexiones, pérdida de señal y reconexión durante pausa o reclamación.
 - [ ] `scripts/simulate.js`: 20 y 100 bots que entran, eligen cartones, marcan y cantan bingo.
-- [ ] Pruebas en varios móviles reales (iOS y Android) y navegadores.
+- [ ] Pruebas en varios móviles reales (iOS y Android) y navegadores, incluyendo el anfitrión jugando desde su propio dispositivo.
 - [ ] Prueba con gente de fuera de casa mediante un túnel gratuito (opcional).
 - [ ] Alarma de limpieza de salas inactivas.
 - [ ] Revisión de seguridad (checklist de `AGENT.md` §6).
@@ -260,3 +275,4 @@ El servidor envía a cada jugador **solo**: su estado, sus cartones y marcas, la
 - **Cambios en Cloudflare:** la configuración de Durable Objects y Wrangler evoluciona; seguir siempre la documentación actual.
 - **Autoplay de audio y voz en móviles:** los navegadores exigen un gesto del usuario antes de reproducir sonido; hay que "desbloquear" el audio al entrar o al pulsar un botón.
 - **Privacidad:** solo se guardan nombres en sala, que se borra con la alarma de limpieza.
+- **Anfitrión que juega:** conflicto de intereses al validar. Resuelto con la validación automática de sus propios bingos (3.8). Ventaja de conocer las bolas: inherente al rol y aceptada.

@@ -13,6 +13,7 @@ Nombre oficial: **Bingo Familia Llatas Plus**. Temática: **Navidad venezolana**
 - Hay **un administrador (anfitrión)** que entra con usuario y contraseña, saca las bolas, elige el tipo de juego y **valida** los bingos cantados.
 - El administrador **canta los números en la videollamada**. La voz sintética del navegador es solo una opción, desactivada por defecto.
 - Los premios son **virtuales** (títulos, retos divertidos, "poderes" del ganador), porque nadie está físicamente junto.
+- El anfitrión **puede jugar también** (opción "Jugar yo también"). Ver `PLAN.md` §3.8.
 
 ## 2. Restricciones no negociables
 
@@ -77,6 +78,7 @@ El Worker importa desde `../public/js/shared/...` con rutas relativas (Wrangler 
 - **Marcado manual** por el jugador (el servidor solo acepta marcar números ya cantados). Opción por jugador de **marcado automático**.
 - **El bingo no es automático.** El jugador pulsa "¡BINGO!"; el servidor pausa la partida, calcula si es válido y se lo muestra al admin, que decide.
 - La **validez** se calcula contra las bolas cantadas (no contra las marcas del jugador). Se informa "completado en la bola #X, actual #Y" para que el admin sea justo con el retraso de la videollamada.
+- **Bingos del anfitrión:** si el anfitrión juega y canta bingo, el servidor resuelve su reclamación automáticamente y el admin **no puede** validarla ni anularla.
 - Los jugadores **no ven el historial** de bolas por defecto (solo la última, unos segundos). El admin sí lo ve siempre. El servidor **no envía el historial a los jugadores** salvo que el admin lo active.
 
 ## 6. Reglas de seguridad (el agente debe cumplirlas siempre)
@@ -86,6 +88,7 @@ El Worker importa desde `../public/js/shared/...` con rutas relativas (Wrangler 
 - Nunca enviar a un jugador los cartones de otro, las bolas pendientes ni datos de admin.
 - Validar y limitar el tamaño de **cada** mensaje entrante (tipo conocido, campos esperados, longitudes máximas, rangos). Los nombres: 1-24 caracteres, sin HTML (escapar siempre al renderizar; usar `textContent`, nunca `innerHTML` con datos de usuario).
 - Una sala solo existe si el admin la creó. Los jugadores no pueden crear salas.
+- El socket del anfitrión solo puede enviar mensajes de **jugador** si `hostPlays` está activo, y nunca puede resolver sus propias reclamaciones de bingo. El resto de sockets de jugador siguen sin poder enviar mensajes de admin.
 - Limpieza de salas viejas con una alarma del Durable Object (p. ej. tras 24 h sin actividad) para no acumular almacenamiento.
 
 ## 7. Cómo trabajar (obligatorio)
