@@ -5,9 +5,9 @@
 
 ## Estado actual (actualizar siempre)
 
-- **Fase en curso:** Fase 10 — extras. Código hecho y probado en local; falta que el usuario lo pruebe y, si lo aprueba, publicarlo
+- **Fase en curso:** ninguna. Las Fases 0-10 están terminadas, aprobadas y publicadas
 - **Último paso completado:** reacciones, estadísticas de la sesión, ruleta del premio y comodines (premio y bola del bombo)
-- **Siguiente paso:** prueba del usuario y, con su visto bueno, `npm run deploy`
+- **Siguiente paso:** ensayo con la familia en https://bingo-familia-llatas-plus.bolosig.workers.dev
 - **¿Funciona `npm run dev`?** Sí
 - **Problemas conocidos:** la terminal del agente tiene un `CF_API_TOKEN` de la cuenta de trabajo; los comandos de wrangler se lanzan con `env -u CF_API_TOKEN -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID -u CF_ACCOUNT_ID …`
 
@@ -859,6 +859,6 @@
   - La bola llega en una mediana de 8 ms (máximo 32 ms).
 - Chrome sin pantalla: reacciones, ruleta, comodín de premio y de bola, casilla con comodín que no se desmarca, bingo con comodín en el panel, ajuste del panel y TV. Sin errores en la consola.
 **Pendiente / problemas conocidos:**
-- Prueba del usuario y, si la aprueba, publicar con `npm run deploy`.
+- Ninguno. El usuario la aprobó y se publicó el 2026-12-21 (versión 41cf5bd6). Producción respondió bien, incluidos los archivos nuevos.
 **Siguiente paso recomendado:**
-- Ensayo con la familia y publicar.
+- Ensayo con la familia.
