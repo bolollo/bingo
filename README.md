@@ -5,6 +5,10 @@ Bingo navideño para jugar en familia por videollamada.
 - **Los demás** juegan desde el móvil con un enlace.
 - **Sin cuentas, sin anuncios y gratis.**
 
+**Para jugar:** https://bingo-familia-llatas-plus.bolosig.workers.dev
+- Jugadores: abren el enlace (o el que comparte el anfitrión con el código de sala).
+- Anfitrión: https://bingo-familia-llatas-plus.bolosig.workers.dev/admin
+
 ## Antes de la partida (una vez)
 
 Hace falta [Node.js](https://nodejs.org) 20 o superior (22 para la partida simulada).
@@ -64,7 +68,7 @@ Para probar en casa antes, con los móviles en la misma wifi:
 
 ## Publicarlo en internet (Cloudflare, gratis)
 
-Hace falta una cuenta **gratuita y personal** de Cloudflare (no la del trabajo). El enlace será `https://bingo-familia-llatas-plus.<tu-subdominio>.workers.dev`.
+Hace falta una cuenta **gratuita y personal** de Cloudflare (no la del trabajo). El enlace será `https://bingo-familia-llatas-plus.<tu-subdominio>.workers.dev`. La versión de la familia está en https://bingo-familia-llatas-plus.bolosig.workers.dev.
 
 1. **Entrar con la cuenta personal.** Wrangler usa primero la variable `CLOUDFLARE_API_TOKEN` (o la antigua `CF_API_TOKEN`) si existe en la terminal. Ábrela sin ellas:
    ```bash
@@ -82,7 +86,7 @@ Hace falta una cuenta **gratuita y personal** de Cloudflare (no la del trabajo).
    ```
 4. **Probar:** abre el enlace, entra en `/admin` y crea una sala. Desde el ordenador también puedes lanzar unos bots contra la versión publicada:
    ```bash
-   BINGO_ADMIN_USER='tu-usuario' BINGO_ADMIN_PASS='tu-contraseña' npm run simulate -- --bots 10 --url https://<tu-enlace>
+   BINGO_ADMIN_USER='tu-usuario' BINGO_ADMIN_PASS='tu-contraseña' npm run simulate -- --bots 10 --url https://bingo-familia-llatas-plus.bolosig.workers.dev
    ```
 
 **Cambiar la contraseña:** `npx wrangler secret put ADMIN_PASS`. Las sesiones ya abiertas siguen valiendo hasta que caducan (12 h); para cerrarlas todas, cambia también `SESSION_SECRET` con el comando del paso 3.
