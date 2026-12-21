@@ -280,6 +280,26 @@ button.bingo-card__cell { cursor: pointer; }
 .drum[data-state="spinning"] .drum__ornament:nth-child(2n) { animation-delay: 0.11s; }
 .drum[data-state="reveal"] .drum__cage-wrap { transform: scale(0.6); opacity: 0.25; }
 .drum__slot { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+/* Tarjeta flotante de la bola (jugadores y anfitrión que juega): centrada, sin tapar el resto de la página */
+.drum-popup {
+  position: fixed; inset: 0; z-index: 40;
+  display: flex; align-items: center; justify-content: center;
+  padding: var(--space-3);
+  pointer-events: none;
+}
+.drum-popup__card {
+  pointer-events: auto;
+  display: flex; flex-direction: column; align-items: center;
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  background: var(--color-surface); color: var(--color-text);
+  border: 3px solid var(--color-gold); border-radius: var(--radius-lg);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.45);
+  font: inherit; cursor: pointer;
+  animation: announce-in 0.25s ease-out;
+}
+.drum-popup__card:focus-visible { outline: 3px solid var(--color-green); outline-offset: 3px; }
+.drum-popup .drum { margin: 0; }
+.drum-popup__hint { font-size: 0.875rem; font-weight: 600; opacity: 0.7; }
 @keyframes drum-spin { to { transform: rotate(1080deg); } }
 @keyframes drum-jiggle { to { transform: translate(3px, -7px); } }
 

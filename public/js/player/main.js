@@ -45,7 +45,9 @@ const ui = {
 const cardsPanel = createCardsPanel($('cards-panel'), { send: (msg) => app.socket?.send(msg) });
 const voice = createVoice();
 const sound = createSound();
+// La bola sale en una tarjeta en el centro: se ve aunque se esté mirando el cartón.
 const drum = createDrum($('drum'), {
+  popup: () => true,
   onReveal: (ball) => {
     sound.drop();
     voice.speakBall(ball);

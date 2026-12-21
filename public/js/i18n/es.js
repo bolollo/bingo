@@ -94,6 +94,7 @@ export const es = Object.freeze({
     statusOver: (/** @type {number} */ round) => `Terminó la ronda ${round}. ¡Que siga la parranda!`,
     ballLabel: (/** @type {string} */ letter, /** @type {number} */ n) => `${letter} ${n}`,
     historyTitle: 'Han salido',
+    ballPopupClose: 'Toca para cerrar',
     boardLabel: 'Tablero de bolas del 1 al 75',
     boardCalled: (/** @type {number} */ n) => `${n}, cantada`,
     voiceToggle: 'Voz que canta los números',

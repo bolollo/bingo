@@ -94,7 +94,9 @@ const app = { code: '', socket: null, host: null };
 const cardsPanel = createCardsPanel($('host-cards'), { send: (msg) => app.socket?.send(msg) });
 const voice = createVoice();
 const sound = createSound();
+// Si el anfitrión juega, la bola sale en la tarjeta del centro (como a los jugadores) para verla desde sus cartones.
 const drum = createDrum($('drum'), {
+  popup: () => app.host !== null,
   onReveal: (ball) => {
     sound.drop();
     voice.speakBall(ball);

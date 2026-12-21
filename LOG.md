@@ -6,7 +6,7 @@
 ## Estado actual (actualizar siempre)
 
 - **Fase en curso:** Fase 9 terminada y aprobada por el usuario. Publicado en https://bingo-familia-llatas-plus.bolosig.workers.dev
-- **Último paso completado:** despliegue en la cuenta personal de Cloudflare, secretos de producción y prueba en `workers.dev` (aprobada)
+- **Último paso completado:** ajuste de diseño: la bola sale en una tarjeta en el centro de la pantalla (aprobado y publicado)
 - **Siguiente paso:** Fase 10 (extras opcionales), solo si el usuario lo pide
 - **¿Funciona `npm run dev`?** Sí
 - **Problemas conocidos:** la terminal del agente tiene un `CF_API_TOKEN` de la cuenta de trabajo; los comandos de wrangler se lanzan con `env -u CF_API_TOKEN -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID -u CF_ACCOUNT_ID …`
@@ -760,3 +760,34 @@
 - **Cambiar la contraseña del admin:** `npx wrangler secret put ADMIN_PASS` (se aplica al momento). Para cerrar también las sesiones abiertas, cambia `SESSION_SECRET`: `openssl rand -hex 32 | npx wrangler secret put SESSION_SECRET`. Ver README, "Publicarlo en internet".
 - **Secretos:** el usuario puso `ADMIN_USER`, `ADMIN_PASS` y `SESSION_SECRET` con `wrangler secret put`, entró en `/admin` y creó una sala. Un login con credenciales falsas responde 401 `bad_credentials` tras ~1,3 s.
 - **Cierre (2026-12-21):** el usuario probó la web publicada y la aprobó ("Funciona"). Fase 9 terminada.
+
+## [2026-12-21] Ajuste entre fases — La bola en el centro de la pantalla
+**Agente/herramienta:** Claude Code
+**Qué se hizo:**
+- Antes, la bola se veía solo dentro del bombo, arriba de la página. En el móvil, quien estaba mirando el cartón no la veía sin subir.
+- Ahora el giro del bombo y la bola salen en una tarjeta flotante en el centro de la pantalla, encima de lo que se esté mirando y sin mover la página. Se cierra sola al pasar los segundos de bola visible, o antes al tocarla (o con Escape).
+- La tarjeta sale en la pantalla del jugador y en el panel del anfitrión solo si "Jugar yo también" está activo. Si no juega, la bola sigue en el bombo del panel para no tapar los controles. La vista TV no cambia.
+**Archivos creados/modificados:**
+- `public/js/ui/drum.js` — opción `popup` de `createDrum` y tarjeta `.drum-popup` (se crea la primera vez que hace falta)
+- `public/js/player/main.js`, `public/js/admin/main.js` — activan la tarjeta
+- `public/css/base.css` — estilos de `.drum-popup` (z-index 40, por debajo de los avisos de bingo y del confeti)
+- `public/js/i18n/es.js` — `game.ballPopupClose`
+- `AGENT.md` §4
+**Decisiones tomadas (y por qué):**
+- La tarjeta no oscurece ni bloquea el resto de la pantalla: se puede seguir tocando el cartón alrededor y basta un toque para quitarla de en medio.
+- Al reconectar a mitad de una bola, la secuencia se retoma en la tarjeta igual que antes en el bombo.
+**Cómo probarlo en local:**
+1. `npm run dev`, crea una sala y entra como jugador desde el móvil (o con el modo móvil del navegador).
+2. Elige un cartón, empieza la ronda, baja hasta el cartón y saca una bola desde el panel: debe verse el bombo girando y luego la bola en el centro.
+3. Tócala: se cierra. Saca otra y no la toques: se cierra sola.
+**Resultado de tests:** 230 pasan. En Chrome sin pantalla (390×844 y 1280×800):
+- la tarjeta sale centrada y la página no se mueve;
+- en el bombo de arriba no aparece la bola;
+- se cierra al tocarla y sola;
+- se ve bien con alto contraste;
+- en el panel solo sale si el anfitrión juega;
+- sin errores en la consola.
+**Pendiente / problemas conocidos:**
+- Ninguno: el usuario lo aprobó y se publicó con `npm run deploy` (2026-12-21).
+**Siguiente paso recomendado:**
+- Fase 10, si el usuario la pide.

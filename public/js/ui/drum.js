@@ -66,11 +66,8 @@ export function renderBall(ball, size = 'big') {
   return el;
 }
 
-/**
- * @param {HTMLElement} container
- * @param {{ onReveal?: (ball: number) => void }} [hooks]
- */
-export function createDrum(container, { onReveal } = {}) {
+/** Escenario del bombo (jaula + hueco para la bola). @returns {{ stage: HTMLElement, slot: HTMLElement }} */
+function buildStage() {
   const stage = document.createElement('div');
   stage.className = 'drum';
   stage.dataset.state = 'idle';
@@ -79,12 +76,68 @@ export function createDrum(container, { onReveal } = {}) {
   cageWrap.append(buildCage());
   const slot = document.createElement('div');
   slot.className = 'drum__slot';
+  stage.append(cageWrap, slot);
+  return { stage, slot };
+}
+
+/**
+ * Tarjeta flotante en el centro de la pantalla: muestra el giro y la bola aunque se esté mirando el cartón.
+ * No bloquea el resto de la página; se cierra sola o al tocarla.
+ */
+function buildPopup() {
+  const overlay = document.createElement('div');
+  overlay.className = 'drum-popup';
+  overlay.hidden = true;
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = 'drum-popup__card';
+  const view = buildStage();
+  const hint = document.createElement('span');
+  hint.className = 'drum-popup__hint';
+  hint.textContent = es.game.ballPopupClose;
+  card.append(view.stage, hint);
+  overlay.append(card);
+  document.body.append(overlay);
+  return { overlay, card, ...view };
+}
+
+/**
+ * @param {HTMLElement} container
+ * @param {{ onReveal?: (ball: number) => void, popup?: () => boolean }} [hooks]
+ *   popup: si devuelve true al empezar una bola, la secuencia se ve en la tarjeta flotante en vez de en el bombo de la página.
+ */
+export function createDrum(container, { onReveal, popup } = {}) {
+  const inline = buildStage();
   // Anuncio para lectores de pantalla cuando se revela la bola.
   const live = document.createElement('p');
   live.className = 'visually-hidden';
   live.setAttribute('aria-live', 'assertive');
-  stage.append(cageWrap, slot, live);
-  container.replaceChildren(stage);
+  inline.stage.append(live);
+  container.replaceChildren(inline.stage);
+
+  /** @type {ReturnType<typeof buildPopup> | null} */
+  let pop = null;
+  /** Escenario activo de la bola en curso. */
+  let view = inline;
+
+  /** Elige dónde se ve esta bola (la tarjeta se crea la primera vez que hace falta). */
+  function pickView() {
+    if (!popup?.()) return (view = inline);
+    if (!pop) {
+      pop = buildPopup();
+      pop.card.addEventListener('click', hide);
+      document.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape' && pop && !pop.overlay.hidden) hide();
+      });
+    }
+    return (view = pop);
+  }
+
+  /** @param {string} state */
+  function setState(state) {
+    view.stage.dataset.state = state;
+    if (pop && view === pop) pop.overlay.hidden = state === 'idle';
+  }
 
   /** @type {ReturnType<typeof setTimeout>[]} */
   let timers = [];
@@ -95,8 +148,8 @@ export function createDrum(container, { onReveal } = {}) {
 
   /** @param {number} ball @param {number} displayMs @param {boolean} announce */
   function reveal(ball, displayMs, announce) {
-    slot.replaceChildren(renderBall(ball));
-    stage.dataset.state = 'reveal';
+    view.slot.replaceChildren(renderBall(ball));
+    setState('reveal');
     if (announce) {
       live.textContent = es.game.ballLabel(letterFor(ball), ball);
       onReveal?.(ball);
@@ -106,8 +159,11 @@ export function createDrum(container, { onReveal } = {}) {
 
   function hide() {
     clear();
-    stage.dataset.state = 'idle';
-    slot.replaceChildren();
+    for (const v of pop ? [inline, pop] : [inline]) {
+      v.stage.dataset.state = 'idle';
+      v.slot.replaceChildren();
+    }
+    if (pop) pop.overlay.hidden = true;
   }
 
   return {
@@ -116,10 +172,10 @@ export function createDrum(container, { onReveal } = {}) {
      * @param {number} ball @param {number} spinMs @param {number} displayMs
      */
     spin(ball, spinMs, displayMs) {
-      clear();
-      slot.replaceChildren();
+      hide();
+      pickView();
       if (reducedMotion()) return reveal(ball, displayMs, true);
-      stage.dataset.state = 'spinning';
+      setState('spinning');
       timers.push(setTimeout(() => reveal(ball, displayMs, true), spinMs));
     },
 
@@ -128,14 +184,14 @@ export function createDrum(container, { onReveal } = {}) {
      * @param {number} ball @param {number} agoMs @param {number} spinMs @param {number} displayMs
      */
     resume(ball, agoMs, spinMs, displayMs) {
-      clear();
+      hide();
+      if (agoMs >= spinMs + displayMs) return;
+      pickView();
       if (agoMs < spinMs && !reducedMotion()) {
-        stage.dataset.state = 'spinning';
+        setState('spinning');
         timers.push(setTimeout(() => reveal(ball, displayMs, true), spinMs - agoMs));
-      } else if (agoMs < spinMs + displayMs) {
-        reveal(ball, spinMs + displayMs - agoMs, false);
       } else {
-        hide();
+        reveal(ball, spinMs + displayMs - agoMs, false);
       }
     },
 

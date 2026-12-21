@@ -74,7 +74,7 @@ bingo/
 │  │  ├─ net/socket.js       # WebSocket con reconexión y ping
 │  │  ├─ ui/card-view.js     # dibuja un cartón (vista, editor y, desde la Fase 4, marcado)
 │  │  ├─ ui/cards-panel.js   # "Mis cartones": carrusel, al azar, editor mixto/manual y marcado (jugador y anfitrión)
-│  │  ├─ ui/drum.js          # bombo SVG animado y bola-adorno
+│  │  ├─ ui/drum.js          # bombo SVG animado y bola-adorno; la bola sale en una tarjeta centrada (jugador, y anfitrión si juega)
 │  │  ├─ ui/board.js         # tablero 1-75 del anfitrión
 │  │  ├─ ui/pattern-view.js  # mini-cuadrícula de la figura y caja "Esta ronda" (figura + premio)
 │  │  ├─ admin/setup-box.js  # etapas y, por etapa, selector de figura (con editor personalizado) y de premio
