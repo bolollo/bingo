@@ -5,11 +5,11 @@
 
 ## Estado actual (actualizar siempre)
 
-- **Fase en curso:** Fase 8 — hecha la parte de código; faltan las pruebas en móviles reales (las hace el usuario)
-- **Último paso completado:** Accesibilidad, Wake Lock, reconexión, simulación con 100 bots, limpieza de salas, revisión de seguridad y README (Fase 8)
-- **Siguiente paso:** prueba real con ~5 dispositivos (iOS y Android) y, tras la aprobación, Fase 9 — despliegue
+- **Fase en curso:** Fase 9 terminada y aprobada por el usuario. Publicado en https://bingo-familia-llatas-plus.bolosig.workers.dev
+- **Último paso completado:** despliegue en la cuenta personal de Cloudflare, secretos de producción y prueba en `workers.dev` (aprobada)
+- **Siguiente paso:** Fase 10 (extras opcionales), solo si el usuario lo pide
 - **¿Funciona `npm run dev`?** Sí
-- **Problemas conocidos:** ninguno abierto (ver "Pendiente" de la Fase 8)
+- **Problemas conocidos:** la terminal del agente tiene un `CF_API_TOKEN` de la cuenta de trabajo; los comandos de wrangler se lanzan con `env -u CF_API_TOKEN -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID -u CF_ACCOUNT_ID …`
 
 ## Plantilla de entrada
 
@@ -728,3 +728,35 @@
 
 **Siguiente paso recomendado:**
 - Hacer la prueba real con la familia en local o con un túnel. Si sale bien y el usuario lo aprueba, empezar la **Fase 9**: despliegue en Cloudflare.
+
+## [2026-12-20] Fase 9 — Despliegue en Cloudflare
+**Agente/herramienta:** Claude Code
+**Qué se hizo:**
+- Revisada la documentación vigente de Cloudflare: el plan gratuito solo admite Durable Objects con SQLite; los límites son diarios (se reinician a las 00:00 UTC) y, al superarlos, las operaciones fallan. Lo primero que se agotaría en una partida grande son las filas escritas (una por cada acción guardada).
+- `wrangler.jsonc`: la clase se declara con `exports` (formato actual; sustituye a `migrations` y son excluyentes), con `workers_dev: true` y `preview_urls: false` (las URL de versión no existen para Workers con Durable Objects).
+- `package.json`: `predeploy` pasa los tests antes de cada `npm run deploy`.
+- README: sección "Publicarlo en internet" con login, publicación, secretos, prueba con bots, cambio de contraseña y capa gratuita.
+**Archivos creados/modificados:**
+- `wrangler.jsonc`, `package.json`, `README.md`, `PLAN.md`, `AGENT.md` (§9)
+**Decisiones tomadas (y por qué):**
+- `exports` en vez de `migrations`: es lo que recomienda la documentación actual y aún no había nada desplegado (después ya no se puede cambiar).
+- Orden: publicar primero y poner los secretos después. Sin secretos, el login responde 503 y nadie puede entrar; así se evita el aviso interactivo de `wrangler secret put` sobre un Worker que aún no existe.
+- No se despliega con la sesión actual: viene de un `CF_API_TOKEN` de la cuenta de trabajo (MapTiler). Hace falta la cuenta gratuita personal.
+**Cómo probarlo en local:**
+1. `npm run dev` sigue igual. `npx wrangler deploy --dry-run --outdir /tmp/dist` comprueba la configuración sin publicar: 67 archivos, unos 78 KiB.
+**Resultado de tests:** 230 pasan; simulación de 20 bots con 2 etapas en local con la nueva configuración: todo en orden.
+**Pendiente / problemas conocidos:**
+- Login con la cuenta personal, `npm run deploy`, secretos, prueba completa en `workers.dev`, URL final en este log y ensayo con 3-4 familiares.
+**Siguiente paso recomendado:**
+- Seguir el README, "Publicarlo en internet".
+
+**Actualización 2026-12-21:** el usuario entró con su cuenta personal (`wrangler whoami` lo confirma) y se publicó con `npm run deploy`, quitando de la terminal las variables del token de trabajo. La clase se creó con `exports` ("Created: BingoRoom").
+- **URL:** https://bingo-familia-llatas-plus.bolosig.workers.dev
+- **Comprobado en producción:**
+  - `/`, `/admin`, `/tv` y los estáticos responden 200; `/_headers` y `/.dev.vars`, 404.
+  - Las cabeceras CSP, nosniff, Referrer-Policy y Permissions-Policy están activas.
+  - Login: sin secretos responde 503 `admin_not_configured`; desde otro Origin, 403.
+  - El WebSocket a una sala inexistente recibe `room_not_found` y se cierra con 4004.
+- **Cambiar la contraseña del admin:** `npx wrangler secret put ADMIN_PASS` (se aplica al momento). Para cerrar también las sesiones abiertas, cambia `SESSION_SECRET`: `openssl rand -hex 32 | npx wrangler secret put SESSION_SECRET`. Ver README, "Publicarlo en internet".
+- **Secretos:** el usuario puso `ADMIN_USER`, `ADMIN_PASS` y `SESSION_SECRET` con `wrangler secret put`, entró en `/admin` y creó una sala. Un login con credenciales falsas responde 401 `bad_credentials` tras ~1,3 s.
+- **Cierre (2026-12-21):** el usuario probó la web publicada y la aprobó ("Funciona"). Fase 9 terminada.

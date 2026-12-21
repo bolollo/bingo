@@ -18,7 +18,7 @@ npm run dev                       # abre http://localhost:8787
 En `.dev.vars` pon una **contraseña larga**: es lo único que protege el panel del anfitrión.
 Ese archivo no se sube a git.
 
-Para jugar con la familia de verdad, el juego debe estar publicado en internet (Cloudflare, gratis); ver `PLAN.md`, Fase 9.
+Para jugar con la familia de verdad, el juego debe estar publicado en internet (ver "Publicarlo en internet", más abajo).
 Para probar en casa antes, con los móviles en la misma wifi:
 1. Arranca con `npx wrangler dev --ip 0.0.0.0`.
 2. En el móvil, abre `http://<IP-del-ordenador>:8787`.
@@ -52,6 +52,35 @@ Para probar en casa antes, con los móviles en la misma wifi:
   - Lo que toque sin conexión no se envía, y se le avisa.
 - **Expulsar:** a quien sobre lo puedes sacar desde la lista de jugadores.
 - **Salas viejas:** las salas se borran solas tras 24 horas sin actividad.
+
+## Publicarlo en internet (Cloudflare, gratis)
+
+Hace falta una cuenta **gratuita y personal** de Cloudflare (no la del trabajo). El enlace será `https://bingo-familia-llatas-plus.<tu-subdominio>.workers.dev`.
+
+1. **Entrar con la cuenta personal.** Wrangler usa primero la variable `CLOUDFLARE_API_TOKEN` (o la antigua `CF_API_TOKEN`) si existe en la terminal. Ábrela sin ellas:
+   ```bash
+   unset CLOUDFLARE_API_TOKEN CF_API_TOKEN CLOUDFLARE_ACCOUNT_ID CF_ACCOUNT_ID
+   npx wrangler login       # abre el navegador: entra con TU cuenta
+   npx wrangler whoami      # comprueba que sale tu cuenta y no otra
+   ```
+2. **Publicar:** `npm run deploy`. Primero pasan los tests. La primera vez te pide elegir el subdominio `workers.dev`.
+   Hasta el paso 3, el panel dice "Faltan las credenciales del anfitrión en el servidor" y nadie puede entrar.
+3. **Secretos** (en esa misma terminal; cada uno se aplica al momento, sin volver a publicar):
+   ```bash
+   npx wrangler secret put ADMIN_USER     # escribe tu usuario
+   npx wrangler secret put ADMIN_PASS     # una contraseña LARGA, distinta de la de .dev.vars
+   openssl rand -hex 32 | npx wrangler secret put SESSION_SECRET   # secreto al azar, no hace falta verlo
+   ```
+4. **Probar:** abre el enlace, entra en `/admin` y crea una sala. Desde el ordenador también puedes lanzar unos bots contra la versión publicada:
+   ```bash
+   BINGO_ADMIN_USER='tu-usuario' BINGO_ADMIN_PASS='tu-contraseña' npm run simulate -- --bots 10 --url https://<tu-enlace>
+   ```
+
+**Cambiar la contraseña:** `npx wrangler secret put ADMIN_PASS`. Las sesiones ya abiertas siguen valiendo hasta que caducan (12 h); para cerrarlas todas, cambia también `SESSION_SECRET` con el comando del paso 3.
+
+**Actualizar el juego:** `npm run deploy`. Mejor entre partidas: quien esté conectado se reconecta solo.
+
+**Capa gratuita:** de sobra para una partida familiar; los límites son diarios y se reinician a las 00:00 UTC (si se superaran, el juego falla hasta esa hora). Lo que antes se acerca al límite es la escritura en almacenamiento: cada acción (marcar un número, sacar una bola) es una escritura. Con 20 jugadores son unas pocas miles por ronda; con 100 jugadores y muchos cartones, conviene no jugar decenas de rondas el mismo día. Consulta las cifras vigentes en la documentación de Cloudflare (Workers y Durable Objects, apartado "Pricing").
 
 ## Para quien mantiene el juego
 

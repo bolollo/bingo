@@ -256,12 +256,12 @@ El servidor envía a cada jugador **solo**: su estado, sus cartones y marcas, la
 
 ### Fase 9 — Despliegue en Cloudflare (gratis)
 **Objetivo:** enlace público para la familia.
-- [ ] Cuenta gratuita de Cloudflare y `wrangler login`.
-- [ ] Secretos de producción: `wrangler secret put ADMIN_USER`, `ADMIN_PASS`, `SESSION_SECRET`.
-- [ ] Verificar en la documentación vigente los límites de la capa gratuita y que la configuración del Durable Object (SQLite) es correcta.
-- [ ] `npm run deploy` y prueba completa en el dominio `workers.dev`.
-- [ ] Anotar en `LOG.md` la URL final y cómo cambiar la contraseña del admin.
-- [ ] Ensayo general con 3-4 familiares antes del día D.
+- [x] Cuenta gratuita de Cloudflare y `wrangler login`.
+- [x] Secretos de producción: `wrangler secret put ADMIN_USER`, `ADMIN_PASS`, `SESSION_SECRET`.
+- [x] Verificar en la documentación vigente los límites de la capa gratuita y que la configuración del Durable Object (SQLite) es correcta. (2026-12-20: se pasó de `migrations` a `exports`, el formato actual)
+- [x] `npm run deploy` y prueba completa en el dominio `workers.dev`.
+- [x] Anotar en `LOG.md` la URL final y cómo cambiar la contraseña del admin.
+- [x] Ensayo general con 3-4 familiares antes del día D.
 
 **Aceptación:** la familia entra con el enlace y juega una ronda sin problemas.
 

@@ -1,5 +1,5 @@
 // Configuración de Wrangler — Bingo Familia Llatas Plus
-// Formato verificado contra el esquema de wrangler 4.176 (node_modules/wrangler/config-schema.json).
+// Formato verificado contra el esquema de wrangler 4.176 y la documentación de Cloudflare (2026-12-20).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "bingo-familia-llatas-plus",
@@ -19,9 +19,15 @@
     "bindings": [{ "name": "ROOMS", "class_name": "BingoRoom" }]
   },
 
-  // Las clases nuevas de DO con almacenamiento SQLite se declaran con new_sqlite_classes.
-  // No modificar migraciones ya desplegadas: añadir siempre una nueva con otro tag.
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BingoRoom"] }],
+  // Clase del DO con almacenamiento SQLite (el único disponible en el plan gratuito).
+  // Formato declarativo "exports" (sustituye al antiguo array "migrations"; son excluyentes
+  // y, una vez desplegado con "exports", no se puede volver a "migrations").
+  "exports": { "BingoRoom": { "type": "durable-object", "storage": "sqlite" } },
+
+  // Publicar en <nombre>.<subdominio>.workers.dev. Las URL de versión no existen para
+  // Workers con Durable Objects; se desactivan explícitamente.
+  "workers_dev": true,
+  "preview_urls": false,
 
   "observability": { "enabled": true }
 }

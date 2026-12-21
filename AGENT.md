@@ -162,7 +162,7 @@ npm run dev        # wrangler dev (local). Por defecto http://localhost:8787
 npm test           # vitest run (una vez)
 npm run test:watch # vitest en modo observación
 npm run simulate   # partida simulada: -- --bots 100 --etapas 2 --url http://localhost:8787 (Node 22+)
-npm run deploy     # wrangler deploy (solo fase 9)
+npm run deploy     # pasa los tests (predeploy) y hace wrangler deploy. Pasos completos: README, "Publicarlo en internet"
 ```
 
 Probar desde otros dispositivos de la misma red: `npx wrangler dev --ip 0.0.0.0` y abrir `http://<IP-del-PC>:8787` en el móvil.
