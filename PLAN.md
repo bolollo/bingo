@@ -91,13 +91,13 @@ El admin elige la figura al preparar cada ronda y la ve (y los jugadores tambié
 Archivo `public/js/shared/prizes.js`. El admin puede elegir uno del catálogo, escribir uno propio o pulsar **"Premio sorpresa"** (aleatorio). Los **títulos** pasan al Salón de la Fama.
 
 - **Títulos honoríficos:** Rey/Reina de la Hallaca · Gran Maestro del Pan de Jamón · Parrandero/a del Año · Embajador/a del Ponche Crema · Estrella del Aguinaldo · Cuatrista Honorario/a · Capitán/Capitana de la Gaita.
-- **Poderes del ganador:** elige la figura de la próxima ronda · elige el aguinaldo o gaita de fondo en la videollamada · **cantante por un día** (canta las próximas 5 bolas en la videollamada) · decide el tema de la foto familiar (suéter feo, gorro navideño, pijama) · nombra al "brindis oficial" de la noche.
+- **Poderes del ganador:** **bola comodín para la próxima ronda** (Fase 10) · elige la figura de la próxima ronda · elige el aguinaldo o gaita de fondo en la videollamada · **cantante por un día** (canta las próximas 5 bolas en la videollamada) · decide el tema de la foto familiar (suéter feo, gorro navideño, pijama) · nombra al "brindis oficial" de la noche.
 - **Retos suaves:** cantar un aguinaldo ante todos · mandar una dedicatoria a quien quiera · contar su mejor anécdota navideña · bailar 10 segundos frente a la cámara · ponerle un reto simpático al anfitrión · imitar al familiar que los demás adivinen.
 - **Banquete virtual (con emoji):** una hallaca 🫔 · un pernil 🍖 · pan de jamón 🥖 · torta negra 🎂 · dulce de lechosa 🍬 · ponche crema 🥛 · un estreno de Navidad 👗 · un abrazo virtual 🤗.
 - **Cupones familiares:** cupón por una receta de la abuela · cupón por una videollamada privada de 10 min con quien el ganador elija.
 - **Premio sorpresa:** sale al azar del catálogo.
 
-Ideas futuras (no en el alcance inicial): bola comodín para la siguiente ronda, ruleta de premios animada.
+La bola comodín y la ruleta de premios animada se añadieron en la Fase 10.
 
 ### 3.8 El anfitrión también juega (opcional)
 - **Interruptor** "Jugar yo también" en el panel del admin (`settings.hostPlays`). Al activarlo se pide el nombre con el que aparecerá (defecto "Anfitrión"), con la misma regla de nombre único de la sala.
@@ -266,11 +266,13 @@ El servidor envía a cada jugador **solo**: su estado, sus cartones y marcas, la
 **Aceptación:** la familia entra con el enlace y juega una ronda sin problemas.
 
 ### Fase 10 — Extras (opcional, según el tiempo)
-- [ ] Reacciones con emojis flotantes (🎉👏🔥).
-- [ ] Ruleta animada de premios.
-- [ ] Bola comodín.
-- [ ] Estadísticas de la sesión (más bingos, más falsos, etc.).
-- [ ] Varias salas simultáneas con panel de salas del admin.
+- [x] Reacciones con emojis flotantes: 🎉 👏 🔥 😂 ❤️ 🎄, con el nombre de quien la manda, en todas las pantallas (también la TV). Con límite de envío por persona y por sala, y no se guardan.
+- [x] Ruleta animada de premios: si el premio era sorpresa, al anunciar el ganador gira y se para en el premio real (en los jugadores y en la TV).
+- [x] Bola comodín (decidido con el usuario, 2026-12-21; detalle en `AGENT.md` §5):
+  - premio "Bola comodín" para usar desde la ronda siguiente;
+  - bola comodín que sale del bombo (0-3 por ronda) y da un comodín a cada cartón.
+- [x] Estadísticas de la sesión: rondas y bolas, quién gana más, los más apurados (bingos falsos), el bingo más rápido, la bola que más sale y los comodines usados.
+- ~~Varias salas simultáneas con panel de salas del admin.~~ Descartado por el usuario (2026-12-21).
 
 ## 6. Riesgos y notas
 

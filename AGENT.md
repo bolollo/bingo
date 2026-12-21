@@ -61,6 +61,8 @@ bingo/
 │  ├─ game-ops.js            # ronda, sorteo, deshacer, marcado y marcado automático (puras, con tests)
 │  ├─ round-setup.js         # etapas de la ronda y figura y premio de cada una (puras, con tests)
 │  ├─ claims.js              # cantar bingo, validar, cerrar etapa, pausa, nueva ronda, Salón de la Fama (puras, con tests)
+│  ├─ wildcards.js           # comodines: premio para la próxima ronda y bola comodín del bombo (puras, con tests)
+│  ├─ stats.js               # estadísticas de la sesión (puras, con tests)
 │  ├─ random.js              # aleatoriedad segura (crypto.getRandomValues, sin sesgo)
 │  └─ protocol.js            # reexporta public/js/shared/protocol.js
 ├─ public/                   # todo lo que se sirve al navegador
@@ -81,7 +83,9 @@ bingo/
 │  │  ├─ admin/claims-view.js # bingos cantados: cartón, cálculo del servidor, Válido / Falso y "Anunciar ganador"
 │  │  ├─ ui/announce.js      # avisos grandes ("¡María cantó BINGO!", ganador) · ui/confetti.js (canvas)
 │  │  ├─ ui/game-events.js   # mensajes de bingo del servidor → avisos y textos de estado (jugador y anfitrión)
-│  │  ├─ ui/hall.js          # Salón de la Fama
+│  │  ├─ ui/hall.js          # Salón de la Fama · ui/stats.js (estadísticas de la sesión)
+│  │  ├─ ui/reactions.js     # reacciones con emoji: barra para mandarlas y emojis flotantes
+│  │  ├─ ui/roulette.js      # ruleta del premio sorpresa (solo espectáculo: el premio lo decide el servidor)
 │  │  ├─ ui/voice.js         # voz sintética opcional (speechSynthesis)
 │  │  ├─ ui/display-prefs.js # letra normal/grande/extra grande y alto contraste (por dispositivo) · css/a11y.css
 │  │  ├─ ui/wake-lock.js     # pantalla encendida mientras se está en la sala (Screen Wake Lock)
@@ -113,6 +117,9 @@ El Worker importa desde `../public/js/shared/...` con rutas relativas (Wrangler 
 - **Etapas (premios intermedios):** una ronda puede tener de 1 a 3 etapas, cada una con su figura y su premio (p. ej. columna G y luego cartón lleno). Al anunciar el ganador de una etapa se sigue jugando la siguiente con las mismas bolas. La jugada rápida solo existe con una etapa.
 - **Ganadores:** la etapa la cierra el admin ("Anunciar ganador") cuando no queda ningún bingo pendiente y hay al menos uno válido. Varios válidos = empate. Si todos son falsos, la partida sigue sola. Los ganadores pasan al **Salón de la Fama** de la sesión.
 - **Bingos del anfitrión:** si el anfitrión juega y canta bingo, el servidor resuelve su reclamación automáticamente y el admin **no puede** validarla ni anularla.
+- **Comodines** (Fase 10). Un comodín marca una casilla cuyo número aún no ha salido; para el bingo cuenta desde el momento en que se usó, y el anfitrión lo ve señalado al validar. Hay dos fuentes:
+  - **Premio "Bola comodín"** (`power-wildcard`): cada ganador recibe uno, que puede usar desde la ronda siguiente en cualquier cartón; no caduca, y si se anula la ronda se devuelve.
+  - **Bola comodín del bombo**: con el ajuste `wildBallsPerRound` (0-3, apagado por defecto), en sorteos al azar entre el 4.º y el 30.º sale una bola ★ en vez de un número. Cada cartón gana un comodín para esa ronda. El plan de esos sorteos nunca sale del servidor, y la bola comodín no se deshace.
 - Los jugadores **no ven el historial** de bolas por defecto (solo la última, unos segundos). El admin sí lo ve siempre. El servidor **no envía el historial a los jugadores** salvo que el admin lo active.
 
 ## 6. Reglas de seguridad (el agente debe cumplirlas siempre)
@@ -170,7 +177,7 @@ Probar con gente de fuera antes de desplegar (opcional): un túnel gratuito tipo
 
 ## 10. Protocolo WebSocket
 
-Definido en la Fase 1 y ampliado en las Fases 2, 3, 4, 5 y 6. Constantes en `public/js/shared/protocol.js` (reexportadas por `src/protocol.js`). Validación de forma de cada mensaje entrante en `public/js/shared/validate.js` (`parseClientMessage`). **Quién** puede enviar cada tipo, en `src/permissions.js` (`ACCESS` + `checkAccess`): todo tipo nuevo debe añadirse a `ACCESS` (hay un test que lo exige).
+Definido en la Fase 1 y ampliado en las Fases 2, 3, 4, 5, 6 y 10. Constantes en `public/js/shared/protocol.js` (reexportadas por `src/protocol.js`). Validación de forma de cada mensaje entrante en `public/js/shared/validate.js` (`parseClientMessage`). **Quién** puede enviar cada tipo, en `src/permissions.js` (`ACCESS` + `checkAccess`): todo tipo nuevo debe añadirse a `ACCESS` (hay un test que lo exige).
 
 **Conexión:** `GET /ws?sala=CODIGO` (código de 4 consonantes, alfabeto `BCDFGHJKMNPRSTVWXZ`). El Worker rechaza con HTTP 400 un código mal formado y con 403 un `Origin` de otro sitio (sin `Origin`, como en los bots de prueba, se permite). Si la sala no existe, el socket se abre solo para enviar `error room_not_found` y se cierra con 4004.
 
@@ -186,6 +193,7 @@ Definido en la Fase 1 y ampliado en las Fases 2, 3, 4, 5 y 6. Constantes en `pub
 | `player` | solo jugadores normales (no el anfitrión) |
 | `playerOrHost` | jugadores y el socket de admin si `settings.hostPlays` está activo (desde la Fase 3: cartones, marcas, bingo) |
 | `admin` | solo sockets autenticados con token de admin |
+| `joined` | cualquier socket identificado: jugadores y anfitrión, juegue o no (Fase 10: reacciones) |
 
 Un socket sin identificar que envía algo distinto de `hello` → `not_joined`. Sin permiso → `forbidden` (o `host_not_playing` si el anfitrión envía un mensaje de jugador sin "Jugar yo también").
 
@@ -198,7 +206,7 @@ Un socket sin identificar que envía algo distinto de `hello` → `not_joined`. 
 | `leave` | — | player | Borra al jugador de la sala (su nombre queda libre) y cierra con 4000. |
 | `player.kick` | `playerId` (16 hex) | admin | Borra al jugador y cierra sus sockets con `kicked` (4002). Puede volver a entrar con el enlace. No se puede expulsar al anfitrión (→ `forbidden`). |
 | `host.play` | `enabled`, `name` (obligatorio si `enabled`) | admin | Activa o desactiva "Jugar yo también". El nombre del anfitrión no puede coincidir con el de **ningún** jugador, ni siquiera desconectado (→ `name_taken`). Al desactivarlo se borran sus cartones. |
-| `settings.update` | `maxCardsPerPlayer?` (1-10), `ballDisplaySeconds?` (3-15), `showHistoryToPlayers?`, `allowAutoMark?`, `showPrizeToPlayers?`, `disqualifyOnFalseBingo?` | admin | Al menos un campo. Los cartones existentes se conservan aunque el nuevo límite sea menor. Permitir `allowAutoMark` a mitad de ronda marca de golpe lo ya cantado a quien lo tenga activado. Todos reciben un `state` nuevo. |
+| `settings.update` | `maxCardsPerPlayer?` (1-10), `ballDisplaySeconds?` (3-15), `showHistoryToPlayers?`, `allowAutoMark?`, `showPrizeToPlayers?`, `disqualifyOnFalseBingo?`, `wildBallsPerRound?` (0-3) | admin | Al menos un campo. Los cartones existentes se conservan aunque el nuevo límite sea menor. Permitir `allowAutoMark` a mitad de ronda marca de golpe lo ya cantado a quien lo tenga activado. Todos reciben un `state` nuevo. |
 | `cards.random` | `count` (1-10) | playerOrHost | Añade `count` cartones al azar. Si se pasaría del límite → `card_limit` y no añade ninguno. |
 | `cards.mixed` | `fixed`: 5×5 de enteros 0-75 o `null` (vacía) | playerOrHost | El servidor completa los `null` al azar. Si no hay ningún `null`, equivale a manual. |
 | `cards.manual` | `grid`: 5×5 de enteros 0-75 | playerOrHost | Las 24 casillas rellenas; el centro, `0`. |
@@ -217,6 +225,8 @@ Un socket sin identificar que envía algo distinto de `hello` → `not_joined`. 
 | `ball.draw` | — | admin | Solo en `playing` (en pausa → `round_paused`). Elige al azar (`crypto.getRandomValues`, sin sesgo) entre las que quedan, en ese momento. Menos de 3 s desde la anterior → `too_soon`. Sin bolas → `no_balls_left`. Con jugada rápida (`fast` en la figura de la etapa) solo elige entre las 15 de esa letra. Marca sola la bola a quien tenga `autoMark` si `allowAutoMark`. |
 | `ball.undo` | — | admin | Devuelve la última bola al bombo y la quita de las marcas de todos. Sin bolas, o solo bolas de etapas ya cerradas → `nothing_to_undo`. Con un bingo pendiente o válido sin anunciar → `claims_pending`. Permite sacar otra enseguida. |
 | `mark` | `cardId`, `row`, `col` (0-4), `on` | playerOrHost | En `playing` o `paused`. Marcar exige que el número ya haya salido (`not_called`); desmarcar siempre se puede. El centro libre no se guarda. Los errores llevan `cardId` y `cell`. La respuesta es siempre un `cards` con el estado real. |
+| `wildcard.use` | `cardId`, `row`, `col` (0-4) | playerOrHost | Usa un comodín en esa casilla, en `playing` o `paused`. Gasta primero el del cartón (bola comodín) y, si no hay, uno de premio del jugador. Errores: `no_wildcard`; `wild_not_needed` (casilla libre, número ya cantado o casilla que ya tiene comodín). Llevan `cardId` y `cell`. Respuesta: `cards` y, si se gastó uno de premio, `state` a sus sockets. |
+| `react` | `e` (índice 0-5 en `REACTIONS`: 🎉 👏 🔥 😂 ❤️ 🎄) | joined | Se reenvía a todos como `reaction` y no se guarda. Como mucho una cada 700 ms por socket y, en toda la sala, ráfagas de 12 y 6 por segundo sostenidas. Lo que pasa del límite se descarta sin avisar. |
 | `prefs` | `autoMark` | playerOrHost | Activarlo sin `allowAutoMark` → `auto_mark_off` (desactivarlo siempre se puede). Se guarda en el servidor (sobrevive a recargas); si el admin deja de permitirlo, la preferencia se conserva pero no actúa. Al activarlo a mitad de ronda marca de golpe lo ya cantado. Respuesta: `state` a sus sockets. |
 | `pattern.set` | `stage?` (0-2, defecto 0), `id` (máx. 32), `cells?` (solo si `id` es `custom`: índices 0-24, fila×5+columna), `fast?` (solo en `col-b`…`col-o` y con una sola etapa; por defecto `true`) | admin | Solo en `lobby` o `round_over` (si no → `round_running`). Id desconocido, personalizada sin ninguna casilla además del centro, o `fast` en otra figura → `bad_pattern`. Todos reciben un `state` nuevo. |
 | `prize.set` | `stage?` (0-2, defecto 0) y **uno** de: `id` (catálogo), `text` (propio, 1-80 caracteres, sin `<` `>`), `surprise: true` (al azar del catálogo, lo elige el servidor), `clear: true` (sin premio) | admin | Se puede cambiar en cualquier momento. Errores: `bad_prize`, `prize_text_invalid`. Todos reciben un `state` nuevo. |
@@ -230,17 +240,18 @@ Un segundo `hello` en un socket ya identificado → `already_joined` (un jugador
 | `t` | Campos | A quién |
 |---|---|---|
 | `welcome` | `role`, `you`, `playerToken` (solo jugadores) | Al socket que acaba de entrar. Para admin, `you` es su registro de jugador (`{id, name, isHost: true}`) o `null` si no juega. También se reenvía a los sockets de admin al cambiar `host.play`. |
-| `state` | `room: {code, status, round}`, `players`, `settings` (jugador: `{maxCardsPerPlayer, ballDisplaySeconds, showHistoryToPlayers, allowAutoMark}`; admin: todos), `cards: [{id, grid, marks}]` (los propios; para admin, los del anfitrión si juega), `prefs: {autoMark}`, `setup: {stages: [{pattern: {id, cells?, fast?}, prize: {kind: 'catalog', id} \| {kind: 'custom', text} \| {kind: 'hidden'} \| null}], current}` (`hidden`: al jugador, si hay premio, no `showPrizeToPlayers` y esa etapa aún no tiene ganador), `claims` (bingos de la etapa en curso; jugador: `{id, playerId, name, isHost, status, auto, disqualified}`; admin: además `cardId, grid, ballCount, completedAt, currentCount, cells` con las casillas ganadoras), `hall: [{round, stage, stages, pattern, prize, winners: [{name, isHost}]}]`, `game: {count, last: {ball, agoMs} \| null, history?, disqualified, manualPause, lockedBalls (admin)}` | Al entrar o reconectar, a los admin tras `host.play`, y a todos tras cualquier cambio de ajustes, ronda, etapas, figura, premio o bingos. `history` solo va al admin o si `showHistoryToPlayers`. `agoMs` lo calcula el servidor para no depender del reloj del cliente. |
+| `state` | `room: {code, status, round}`, `players`, `settings` (jugador: `{maxCardsPerPlayer, ballDisplaySeconds, showHistoryToPlayers, allowAutoMark, wildBallsPerRound}`; admin: todos), `cards: [{id, grid, marks, wild, wildTokens}]` (los propios; para admin, los del anfitrión si juega; `wild`: números con comodín; `wildTokens`: comodines de la bola comodín sin usar), `prefs: {autoMark, wildcards: {available, next}}` (comodines de premio: los que puede usar ya y los ganados para la próxima ronda), `setup: {stages: [{pattern: {id, cells?, fast?}, prize: {kind: 'catalog', id} \| {kind: 'custom', text} \| {kind: 'hidden'} \| null}], current}` (`hidden`: al jugador, si hay premio, no `showPrizeToPlayers` y esa etapa aún no tiene ganador), `claims` (bingos de la etapa en curso; jugador: `{id, playerId, name, isHost, status, auto, disqualified}`; admin: además `cardId, grid, wild, ballCount, completedAt, currentCount, cells` con las casillas ganadoras), `hall: [{round, stage, stages, pattern, prize, winners: [{name, isHost}]}]`, `stats: {rounds, balls, wildUsed, topWinners, topFalses, fastest, hot}` (estadísticas de la sesión, iguales para todos; se borran con `room.reset`), `game: {count, last: {ball, agoMs} \| null (bola 0 si lo último fue una bola comodín), history?, disqualified, manualPause, lockedBalls (admin)}` | Al entrar o reconectar, a los admin tras `host.play`, y a todos tras cualquier cambio de ajustes, ronda, etapas, figura, premio o bingos. `history` solo va al admin o si `showHistoryToPlayers`. `agoMs` lo calcula el servidor para no depender del reloj del cliente. |
 | `players` | `players: [{id, name, isHost, connected, cardCount}]` | A todos los sockets identificados (jugadores y admin) cuando cambia la lista o el número de cartones de alguien. Ordenada por nombre. Nunca lleva tokens ni números de cartones. |
-| `cards` | `cards: [{id, grid, marks}]` | Solo a los sockets del dueño tras cualquier cambio en sus cartones o marcas. |
-| `ball.drawn` | `ball`, `count`, `spinMs` | A todos. Cada cliente gira el bombo `spinMs` (2,5 s) y luego muestra la bola `ballDisplaySeconds`. |
+| `cards` | `cards: [{id, grid, marks, wild, wildTokens}]` | Solo a los sockets del dueño tras cualquier cambio en sus cartones o marcas. |
+| `ball.drawn` | `ball`, `count`, `spinMs`, `wild?` | A todos. Cada cliente gira el bombo `spinMs` (2,5 s) y luego muestra la bola `ballDisplaySeconds`. La bola comodín llega como `ball: 0` con `wild: true`: no cuenta en `count` ni va al historial. |
 | `ball.undone` | `ball`, `count`, `last` | A todos. |
 | `claim.new` | `claim` (pública) | A todos, al cantar bingo. |
 | `claim.resolved` | `claim` (pública, con `status` y `disqualified`) | A todos, al resolver (o en el acto si es del anfitrión). |
+| `reaction` | `e`, `name` (o `null` si es el anfitrión que no juega), `isHost` | A todos. |
 | `stage.won` | `round`, `stage`, `stages`, `last`, `winners: [{name, isHost}]`, `pattern`, `prize` (revelado), `next: {pattern} \| null` | A todos, al anunciar ganador. |
 | `error` | `code`, `fatal?` | Al socket que causó el error. Los textos de cada `code` están en `i18n/es.js` → `errors`. |
 
-**Códigos de error:** `bad_message`, `message_too_large`, `unknown_type`, `room_not_found`, `room_full`, `name_empty`, `name_too_long`, `name_invalid`, `name_taken`, `unknown_player`, `not_joined`, `already_joined`, `session_replaced`, `forbidden`, `host_not_playing`, `auth_failed`, `auth_expired`, `kicked`, `player_not_found`, `card_limit`, `cards_locked`, `card_not_found`, `card_shape`, `card_center`, `card_out_of_range`, `card_repeated`, `card_incomplete`, `card_duplicate`, `round_running`, `round_not_running`, `too_soon`, `no_balls_left`, `nothing_to_undo`, `not_called`, `bad_pattern`, `bad_prize`, `prize_text_invalid`, `auto_mark_off`, `bad_stage`, `round_paused`, `round_not_over`, `claim_exists`, `claim_not_found`, `claim_not_pending`, `claim_auto`, `claims_pending`, `stage_won`, `no_winner`, `disqualified`, `too_many_claims`, `rate_limited` (más de 30 mensajes seguidos o más de 10 por segundo sostenidos; se avisa una vez por racha y lo demás se descarta).
+**Códigos de error:** `bad_message`, `message_too_large`, `unknown_type`, `room_not_found`, `room_full`, `name_empty`, `name_too_long`, `name_invalid`, `name_taken`, `unknown_player`, `not_joined`, `already_joined`, `session_replaced`, `forbidden`, `host_not_playing`, `auth_failed`, `auth_expired`, `kicked`, `player_not_found`, `card_limit`, `cards_locked`, `card_not_found`, `card_shape`, `card_center`, `card_out_of_range`, `card_repeated`, `card_incomplete`, `card_duplicate`, `round_running`, `round_not_running`, `too_soon`, `no_balls_left`, `nothing_to_undo`, `not_called`, `bad_pattern`, `bad_prize`, `prize_text_invalid`, `auto_mark_off`, `bad_stage`, `round_paused`, `round_not_over`, `claim_exists`, `claim_not_found`, `claim_not_pending`, `claim_auto`, `claims_pending`, `stage_won`, `no_winner`, `disqualified`, `too_many_claims`, `no_wildcard`, `wild_not_needed`, `rate_limited` (más de 30 mensajes seguidos o más de 10 por segundo sostenidos; se avisa una vez por racha y lo demás se descarta).
 
 **Códigos de cierre propios** (el cliente no reintenta con ellos): `4000` salió de la sala · `4001` sesión sustituida por otra pestaña o dispositivo · `4002` expulsado · `4004` sala inexistente · `4005` sesión de admin inválida o caducada.
 

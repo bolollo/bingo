@@ -10,11 +10,13 @@ import { createCardsPanel } from '../ui/cards-panel.js';
 import { createDrum, renderBall } from '../ui/drum.js';
 import { createVoice } from '../ui/voice.js';
 import { createSound } from '../ui/sound.js';
-import { SPIN_MS } from '../shared/constants.js';
+import { SPIN_MS, WILD_BALL } from '../shared/constants.js';
 import { createRoundInfo } from '../ui/pattern-view.js';
 import { createAnnouncer } from '../ui/announce.js';
 import { bingoStateFor, createGameEvents, pausedText } from '../ui/game-events.js';
 import { renderHall } from '../ui/hall.js';
+import { renderStats } from '../ui/stats.js';
+import { mountReactionBar, showReaction } from '../ui/reactions.js';
 import { clearSession, lastRoom, loadSession, saveSession } from './session.js';
 import { applyDisplayPrefs, mountDisplayPrefs } from '../ui/display-prefs.js';
 import { keepScreenOn } from '../ui/wake-lock.js';
@@ -56,6 +58,7 @@ const drum = createDrum($('drum'), {
 const roundInfo = createRoundInfo($('round-info'));
 const events = createGameEvents(createAnnouncer(), null, sound);
 const hallBox = $('hall');
+mountReactionBar($('reactions'), { send: (msg) => app.socket?.send(msg) });
 const statusLine = $('status-line');
 const historyBox = $('history');
 const historyList = $('history-list');
@@ -71,6 +74,9 @@ const game = {
   history: null,
   /** @type {import('../ui/game-events.js').PublicClaim[]} bingos de la etapa en curso */
   claims: [],
+  /** Etapas cuyo premio es sorpresa para este jugador: al ganarse, la ruleta lo revela. */
+  /** @type {Set<number>} */
+  hiddenPrizes: new Set(),
 };
 
 function renderStatus() {
@@ -199,9 +205,14 @@ function onMessage(msg) {
         allowAutoMark: msg.settings.allowAutoMark,
         pattern: msg.setup.stages[msg.setup.current].pattern,
         bingo: bingoStateFor(msg, app.me?.id),
+        wildcards: msg.prefs.wildcards,
       });
       roundInfo.update(msg.setup, msg.room.status);
       renderHall(hallBox, msg.hall);
+      renderStats($('stats'), msg.stats);
+      game.hiddenPrizes = new Set(
+        msg.setup.stages.flatMap((/** @type {{ prize: { kind: string } | null }} */ st, /** @type {number} */ i) => (st.prize?.kind === 'hidden' ? [i] : []))
+      );
       game.claims = msg.claims;
       const wasRound = game.round;
       game.status = msg.room.status;
@@ -217,7 +228,8 @@ function onMessage(msg) {
     }
     case S2C.BALL_DRAWN:
       game.count = msg.count;
-      if (game.history) game.history.push(msg.ball);
+      if (msg.ball === WILD_BALL) events.wildBall(msg.spinMs);
+      else if (game.history) game.history.push(msg.ball);
       drum.spin(msg.ball, msg.spinMs, game.displayMs);
       if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) sound.spin(msg.spinMs);
       // El historial se actualiza al revelar la bola, no antes, para no estropear la sorpresa.
@@ -242,7 +254,10 @@ function onMessage(msg) {
       events.claimResolved(msg);
       break;
     case S2C.STAGE_WON:
-      events.stageWon(msg, app.me?.name);
+      events.stageWon(msg, app.me?.name, { roulette: game.hiddenPrizes.has(msg.stage) });
+      break;
+    case S2C.REACTION:
+      showReaction(msg);
       break;
     case S2C.ERROR:
       onError(msg.code, msg.cell, msg.cardId);
@@ -253,7 +268,7 @@ function onMessage(msg) {
 /** @param {string} code @param {{ row: number, col: number }} [cell] @param {string} [cardId] */
 function onError(code, cell, cardId) {
   if (code === ERR.SESSION_REPLACED) return; // lo gestiona onFatal
-  if (code.startsWith('card') || code.startsWith('claim') || [ERR.NOT_CALLED, ERR.ROUND_NOT_RUNNING, ERR.AUTO_MARK_OFF, ERR.DISQUALIFIED, ERR.TOO_MANY_CLAIMS].includes(code)) {
+  if (code.startsWith('card') || code.startsWith('claim') || [ERR.NOT_CALLED, ERR.ROUND_NOT_RUNNING, ERR.AUTO_MARK_OFF, ERR.DISQUALIFIED, ERR.TOO_MANY_CLAIMS, ERR.NO_WILDCARD, ERR.WILD_NOT_NEEDED].includes(code)) {
     return cardsPanel.showError(code, cell, cardId);
   }
   if (JOIN_ERRORS.has(code)) {

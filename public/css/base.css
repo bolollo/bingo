@@ -588,3 +588,125 @@ body {
 .cards-panel[data-ficha="hallaca"] .bingo-card__cell.is-marked:not(.bingo-card__cell--free) { background-image: url("/img/deco/hallaca.svg"); }
 .cards-panel[data-ficha="pan"] .bingo-card__cell.is-marked:not(.bingo-card__cell--free) { background-image: url("/img/deco/pan-de-jamon.svg"); }
 .cards-panel[data-ficha="star"] .bingo-card__cell.is-marked:not(.bingo-card__cell--free) { background-image: url("/img/deco/star.svg"); }
+
+/* ───────────── Fase 10: comodines, reacciones, estadísticas y ruleta ───────────── */
+
+/* Bola comodín: dorada, con estrella */
+.ball--wild {
+  --ball-color: var(--color-gold);
+  --ball-dark: #a5801f;
+  --ball-text: var(--color-red-dark);
+  text-shadow: 0 1px 0 rgb(255 255 255 / 0.4);
+}
+.ball--big.ball--wild .ball__number { font-size: 4.5rem; }
+.ball--big.ball--wild .ball__letter { font-size: 1rem; letter-spacing: 0.08em; }
+.ball--small.ball--wild .ball__letter { display: none; }
+
+/* Casilla marcada con comodín: dorada con estrella, gane a la ficha elegida */
+.bingo-card__cell.is-wild { position: relative; }
+.bingo-card__cell.is-wild.is-marked,
+.cards-panel[data-ficha] .bingo-card__cell.is-wild.is-marked:not(.bingo-card__cell--free) {
+  background: var(--color-gold); background-image: none; color: var(--color-red-dark);
+  box-shadow: inset 0 0 0 3px var(--color-red-dark);
+}
+.bingo-card__cell.is-wild::after {
+  content: '★'; position: absolute; top: 1px; right: 3px;
+  font-size: 0.7em; line-height: 1; color: var(--color-red-dark);
+}
+.wild-zone { display: flex; flex-direction: column; gap: var(--space-2); }
+.wild-zone:has(> :not([hidden])) { margin-bottom: var(--space-2); }
+.btn--wild {
+  background: var(--color-gold); border-color: var(--color-red-dark); color: var(--color-red-dark); font-weight: 800;
+}
+.wild-zone__pick { align-items: center; }
+.wild-zone__picking { margin: 0; font-weight: 700; flex: 1; min-width: 12rem; }
+.wild-zone__note { margin: 0; font-weight: 600; }
+.carousel__wild { font-weight: 700; color: var(--color-red-dark); }
+/* Eligiendo casilla para el comodín: las casillas libres de marcar laten */
+.cards-panel.is-picking-wild .bingo-card__cell:not(.is-marked):not(.bingo-card__cell--free) {
+  animation: wild-pick 1s ease-in-out infinite alternate;
+}
+@keyframes wild-pick { to { box-shadow: inset 0 0 0 4px var(--color-gold); } }
+.claim__wild { margin: 0; font-weight: 700; }
+
+/* Reacciones: fila de botones pegada abajo y emojis que suben */
+.reactions-dock {
+  position: sticky; bottom: 0; z-index: 5;
+  margin: var(--space-3) calc(-1 * var(--space-2)) 0;
+  padding: var(--space-1) var(--space-2);
+  background: var(--color-surface);
+  border-top: 2px solid var(--color-gold);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+.reaction-bar { display: flex; flex-wrap: wrap; justify-content: space-around; gap: 2px; }
+.reaction-bar__btn {
+  min-width: 44px; min-height: 44px; padding: 0 var(--space-1);
+  font-size: 1.5rem; line-height: 1;
+  background: transparent; border: 2px solid transparent; border-radius: var(--radius-md); cursor: pointer;
+}
+.reaction-bar__btn:hover:not(:disabled) { border-color: var(--color-gold); }
+.reaction-bar__btn:focus-visible { outline: 3px solid var(--color-green); outline-offset: 1px; }
+.reaction-bar__btn:disabled { opacity: 0.4; cursor: default; }
+.reactions-layer { position: fixed; inset: 0; z-index: 45; pointer-events: none; overflow: hidden; }
+.reaction {
+  position: absolute; bottom: 4rem; left: var(--x, 50%);
+  display: flex; flex-direction: column; align-items: center;
+  transform: translateX(-50%);
+  animation: reaction-float var(--dur, 3200ms) ease-out forwards;
+}
+.reaction__emoji { font-size: 2.6rem; line-height: 1; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.3)); }
+.reaction__name {
+  max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 0.75rem; font-weight: 700;
+  padding: 0 var(--space-1); border-radius: var(--radius-sm);
+  background: rgb(255 255 255 / 0.85); color: var(--color-text);
+}
+.reaction__name:empty { display: none; }
+@keyframes reaction-float {
+  0% { transform: translate(-50%, 20px) scale(0.6); opacity: 0; }
+  12% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: translate(-50%, -55vh) scale(1.1); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Sin movimiento: aparece, se queda un momento y desaparece (la regla general acorta la animación) */
+  .reaction { animation: none; opacity: 1; }
+}
+
+/* Estadísticas de la sesión */
+.stats { margin: var(--space-4) 0; }
+.stats__title { margin: 0 0 var(--space-2); font-size: 1.125rem; }
+.stats__summary { margin: 0 0 var(--space-2); font-weight: 700; }
+.stats__line { margin: var(--space-1) 0; overflow-wrap: anywhere; }
+.stats__subtitle { margin: var(--space-3) 0 var(--space-1); font-family: var(--font-body); font-size: 1rem; }
+.stats__list { margin: 0; padding-left: var(--space-4); display: flex; flex-direction: column; gap: var(--space-1); }
+.stats__item { display: flex; justify-content: space-between; gap: var(--space-2); }
+.stats__name { overflow-wrap: anywhere; font-weight: 600; }
+.stats__count { flex: none; opacity: 0.8; }
+
+/* Ruleta del premio */
+.roulette {
+  position: fixed; inset: 0; z-index: 55;
+  display: flex; align-items: center; justify-content: center;
+  padding: var(--space-3);
+  background: rgb(0 0 0 / 0.55);
+  cursor: pointer;
+}
+.roulette__card {
+  width: min(22rem, 100%);
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface); color: var(--color-text);
+  border: 4px solid var(--color-gold); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  animation: announce-in 0.3s ease-out;
+}
+.roulette__title { margin: 0; font-family: var(--font-logo); font-size: 1.5rem; text-align: center; }
+.roulette__svg { width: min(260px, 70vw); height: auto; overflow: visible; }
+.roulette__slice { stroke: var(--color-cream); stroke-width: 1.5; }
+.roulette__rim { fill: none; stroke: var(--color-gold); stroke-width: 5; }
+.roulette__hub { fill: var(--color-gold); stroke: var(--color-red-dark); stroke-width: 2; }
+.roulette__pointer { fill: var(--color-red-dark); stroke: var(--color-gold); stroke-width: 2; }
+.roulette__emoji { font-size: 20px; }
+.roulette__text { margin: 0; min-height: 3em; text-align: center; font-weight: 700; overflow-wrap: anywhere; }
+.roulette__text.is-win { font-size: 1.25rem; color: var(--color-red-dark); }

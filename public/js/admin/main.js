@@ -7,7 +7,9 @@ import { RoomSocket } from '../net/socket.js';
 import { applyI18n } from '../ui/i18n-dom.js';
 import { renderPlayerList } from '../ui/player-list.js';
 import { createCardsPanel } from '../ui/cards-panel.js';
-import { MAX_BALL_SECONDS, MAX_CARDS_LIMIT, MIN_BALL_SECONDS, MIN_DRAW_GAP_MS, SPIN_MS, TOTAL_BALLS, letterFor } from '../shared/constants.js';
+import {
+  MAX_BALL_SECONDS, MAX_CARDS_LIMIT, MAX_WILD_BALLS, MIN_BALL_SECONDS, MIN_DRAW_GAP_MS, SPIN_MS, TOTAL_BALLS, WILD_BALL, letterFor,
+} from '../shared/constants.js';
 import { createDrum, renderBall } from '../ui/drum.js';
 import { createBoard } from '../ui/board.js';
 import { createVoice } from '../ui/voice.js';
@@ -18,6 +20,8 @@ import { createClaimsView } from './claims-view.js';
 import { createAnnouncer } from '../ui/announce.js';
 import { bingoStateFor, createGameEvents, pausedText } from '../ui/game-events.js';
 import { renderHall } from '../ui/hall.js';
+import { renderStats } from '../ui/stats.js';
+import { mountReactionBar, showReaction } from '../ui/reactions.js';
 import { clearAdmin, loadAdmin, loadAdminRoom, saveAdmin, saveAdminRoom } from './session.js';
 import { applyDisplayPrefs, mountDisplayPrefs } from '../ui/display-prefs.js';
 import { keepScreenOn } from '../ui/wake-lock.js';
@@ -56,6 +60,7 @@ const ui = {
   panelError: $('panel-error'),
   changeRoom: $('change-room-btn'),
   maxCards: /** @type {HTMLSelectElement} */ ($('max-cards')),
+  wildBalls: /** @type {HTMLSelectElement} */ ($('wild-balls')),
   tabs: $('tabs'),
   tabControl: /** @type {HTMLButtonElement} */ ($('tab-control')),
   tabCards: /** @type {HTMLButtonElement} */ ($('tab-cards')),
@@ -337,6 +342,7 @@ function onMessage(msg) {
       ui.hostToggle.checked = Boolean(msg.settings?.hostPlays);
       ui.maxCards.value = String(msg.settings.maxCardsPerPlayer);
       ui.ballSeconds.value = String(msg.settings.ballDisplaySeconds);
+      ui.wildBalls.value = String(msg.settings.wildBallsPerRound ?? 0);
       ui.showHistory.checked = msg.settings.showHistoryToPlayers;
       ui.allowAutoMark.checked = msg.settings.allowAutoMark;
       ui.showPrize.checked = msg.settings.showPrizeToPlayers;
@@ -351,6 +357,7 @@ function onMessage(msg) {
         allowAutoMark: msg.settings.allowAutoMark,
         pattern: msg.setup.stages[msg.setup.current].pattern,
         bingo: bingoStateFor(msg, app.host?.id),
+        wildcards: msg.prefs.wildcards,
       });
       game.pattern = msg.setup.stages[msg.setup.current].pattern;
       game.lastStage = msg.setup.current >= msg.setup.stages.length - 1;
@@ -360,6 +367,7 @@ function onMessage(msg) {
       game.lockedBalls = msg.game.lockedBalls ?? 0;
       setupBox.update(msg.setup, msg.room.status);
       renderHall($('hall'), msg.hall);
+      renderStats($('stats'), msg.stats);
       game.status = msg.room.status;
       game.round = msg.room.round;
       game.displayMs = msg.settings.ballDisplaySeconds * 1000;
@@ -369,7 +377,8 @@ function onMessage(msg) {
       renderGame();
       break;
     case S2C.BALL_DRAWN:
-      game.history.push(msg.ball);
+      if (msg.ball === WILD_BALL) events.wildBall(msg.spinMs); // no es un número: no va al historial ni al tablero
+      else game.history.push(msg.ball);
       startCooldown();
       drum.spin(msg.ball, msg.spinMs, game.displayMs);
       if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) sound.spin(msg.spinMs);
@@ -398,6 +407,9 @@ function onMessage(msg) {
     case S2C.STAGE_WON:
       events.stageWon(msg, app.host?.name);
       break;
+    case S2C.REACTION:
+      showReaction(msg);
+      break;
     case S2C.ERROR:
       onError(msg.code, msg.cell, msg.cardId);
       break;
@@ -415,7 +427,7 @@ function showGameError(code) {
 
 /** @param {string} code @param {{ row: number, col: number }} [cell] @param {string} [cardId] */
 function onError(code, cell, cardId) {
-  if (code.startsWith('card') || code === ERR.HOST_NOT_PLAYING || code === ERR.NOT_CALLED || code === ERR.AUTO_MARK_OFF || code === ERR.DISQUALIFIED || code === ERR.CLAIM_EXISTS) {
+  if (code.startsWith('card') || code === ERR.HOST_NOT_PLAYING || code === ERR.NOT_CALLED || code === ERR.AUTO_MARK_OFF || code === ERR.DISQUALIFIED || code === ERR.CLAIM_EXISTS || code === ERR.NO_WILDCARD || code === ERR.WILD_NOT_NEEDED) {
     return cardsPanel.showError(code, cell, cardId);
   }
   if ([ERR.BAD_PATTERN, ERR.BAD_PRIZE, ERR.PRIZE_TEXT_INVALID, ERR.BAD_STAGE].includes(code)) {
@@ -508,6 +520,9 @@ ui.tabs.addEventListener('keydown', (/** @type {KeyboardEvent} */ ev) => {
   (toCards ? ui.tabCards : ui.tabControl).focus();
 });
 
+ui.wildBalls.addEventListener('change', () => {
+  app.socket?.send({ t: C2S.SETTINGS_UPDATE, wildBallsPerRound: Number(ui.wildBalls.value) });
+});
 ui.maxCards.addEventListener('change', () => {
   app.socket?.send({ t: C2S.SETTINGS_UPDATE, maxCardsPerPlayer: Number(ui.maxCards.value) });
 });
@@ -586,6 +601,10 @@ ui.ballSeconds.replaceChildren(
     return new Option(s, s);
   })
 );
+ui.wildBalls.replaceChildren(
+  ...Array.from({ length: MAX_WILD_BALLS + 1 }, (_, i) => new Option(i === 0 ? es.wild.settingNone : String(i), String(i)))
+);
+mountReactionBar($('reactions'), { send: (msg) => app.socket?.send(msg) });
 ui.voiceToggle.checked = voice.enabled;
 ui.voiceToggle.disabled = !voice.supported;
 renderGame();

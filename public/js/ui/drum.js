@@ -2,7 +2,7 @@
 // Bombo: jaula SVG con bolas-adorno que gira y suelta la bola cantada.
 // Todos los clientes reproducen la misma secuencia al recibir "ball.drawn": giro (spinMs) → bola grande (displayMs) → reposo.
 import { es } from '../i18n/es.js';
-import { letterFor } from '../shared/constants.js';
+import { WILD_BALL, letterFor } from '../shared/constants.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -45,14 +45,30 @@ function buildCage() {
   return root;
 }
 
+/** Texto accesible de una bola (también la comodín). @param {number} ball */
+export const ballText = (ball) => (ball === WILD_BALL ? es.wild.ballLabel : es.game.ballLabel(letterFor(ball), ball));
+
 /**
- * Bola-adorno con letra y número.
+ * Bola-adorno con letra y número. La bola comodín (0) es dorada, con una estrella.
  * @param {number} ball
  * @param {'big' | 'small'} [size]
  */
 export function renderBall(ball, size = 'big') {
   const el = document.createElement('div');
   el.className = `ball ball--${size}`;
+  if (ball === WILD_BALL) {
+    el.classList.add('ball--wild');
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', es.wild.ballLabel);
+    const star = document.createElement('span');
+    star.className = 'ball__number';
+    star.textContent = '★';
+    const word = document.createElement('span');
+    word.className = 'ball__letter';
+    word.textContent = es.wild.ballWord;
+    el.append(star, word);
+    return el;
+  }
   el.dataset.letter = letterFor(ball);
   el.setAttribute('role', 'img');
   el.setAttribute('aria-label', es.game.ballLabel(letterFor(ball), ball));
@@ -151,7 +167,7 @@ export function createDrum(container, { onReveal, popup } = {}) {
     view.slot.replaceChildren(renderBall(ball));
     setState('reveal');
     if (announce) {
-      live.textContent = es.game.ballLabel(letterFor(ball), ball);
+      live.textContent = ballText(ball);
       onReveal?.(ball);
     }
     timers.push(setTimeout(hide, displayMs));

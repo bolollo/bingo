@@ -2,7 +2,9 @@
 // Validación pura de datos de entrada (nombres, códigos de sala, mensajes).
 // La usa el servidor (autoridad) y el cliente (para avisar antes de enviar).
 import { C2S, ERR, MAX_MESSAGE_CHARS } from './protocol.js';
-import { GRID_SIZE, MAX_BALL_SECONDS, MAX_CARDS_LIMIT, MAX_STAGES, MIN_BALL_SECONDS, TOTAL_BALLS } from './constants.js';
+import {
+  GRID_SIZE, MAX_BALL_SECONDS, MAX_CARDS_LIMIT, MAX_STAGES, MAX_WILD_BALLS, MIN_BALL_SECONDS, REACTIONS, TOTAL_BALLS,
+} from './constants.js';
 import { PRIZE_TEXT_MAX } from './prizes.js';
 
 export const NAME_MAX = 24;
@@ -134,16 +136,23 @@ const VALIDATORS = {
     isIntIn(m.row, 0, GRID_SIZE - 1) &&
     isIntIn(m.col, 0, GRID_SIZE - 1) &&
     typeof m.on === 'boolean',
+  [C2S.WILDCARD_USE]: (m) =>
+    onlyFields(m, ['t', 'cardId', 'row', 'col']) &&
+    isCardId(m.cardId) &&
+    isIntIn(m.row, 0, GRID_SIZE - 1) &&
+    isIntIn(m.col, 0, GRID_SIZE - 1),
+  [C2S.REACT]: (m) => onlyFields(m, ['t', 'e']) && isIntIn(m.e, 0, REACTIONS.length - 1),
   [C2S.PREFS]: (m) => onlyFields(m, ['t', 'autoMark']) && typeof m.autoMark === 'boolean',
   [C2S.SETTINGS_UPDATE]: (m) =>
-    onlyFields(m, ['t', 'maxCardsPerPlayer', 'ballDisplaySeconds', 'showHistoryToPlayers', 'allowAutoMark', 'showPrizeToPlayers', 'disqualifyOnFalseBingo']) &&
+    onlyFields(m, ['t', 'maxCardsPerPlayer', 'ballDisplaySeconds', 'showHistoryToPlayers', 'allowAutoMark', 'showPrizeToPlayers', 'disqualifyOnFalseBingo', 'wildBallsPerRound']) &&
     Object.keys(m).length > 1 &&
     (m.maxCardsPerPlayer === undefined || isIntIn(m.maxCardsPerPlayer, 1, MAX_CARDS_LIMIT)) &&
     (m.ballDisplaySeconds === undefined || isIntIn(m.ballDisplaySeconds, MIN_BALL_SECONDS, MAX_BALL_SECONDS)) &&
     (m.showHistoryToPlayers === undefined || typeof m.showHistoryToPlayers === 'boolean') &&
     (m.allowAutoMark === undefined || typeof m.allowAutoMark === 'boolean') &&
     (m.showPrizeToPlayers === undefined || typeof m.showPrizeToPlayers === 'boolean') &&
-    (m.disqualifyOnFalseBingo === undefined || typeof m.disqualifyOnFalseBingo === 'boolean'),
+    (m.disqualifyOnFalseBingo === undefined || typeof m.disqualifyOnFalseBingo === 'boolean') &&
+    (m.wildBallsPerRound === undefined || isIntIn(m.wildBallsPerRound, 0, MAX_WILD_BALLS)),
   [C2S.PATTERN_SET]: (m) =>
     onlyFields(m, ['t', 'stage', 'id', 'cells', 'fast']) &&
     (m.stage === undefined || isIntIn(m.stage, 0, MAX_STAGES - 1)) &&

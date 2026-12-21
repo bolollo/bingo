@@ -3,6 +3,7 @@
 // Funciones puras (con tests); el Durable Object solo las llama.
 import { DEFAULT_BALL_SECONDS, DEFAULT_MAX_CARDS } from '../public/js/shared/constants.js';
 import { defaultStages } from './round-setup.js';
+import { newStats } from './stats.js';
 
 /**
  * @typedef {Object} RoomSettings
@@ -14,6 +15,7 @@ import { defaultStages } from './round-setup.js';
  * @property {boolean} allowAutoMark        si los jugadores pueden activar el marcado automático
  * @property {boolean} showPrizeToPlayers   si los jugadores ven el premio antes de que haya ganador
  * @property {boolean} disqualifyOnFalseBingo quien canta un bingo falso queda fuera de esa ronda
+ * @property {number} wildBallsPerRound     bolas comodín del bombo por ronda (0-3)
  */
 
 /**
@@ -37,6 +39,10 @@ import { defaultStages } from './round-setup.js';
  * @property {boolean} manualPause        la pausa la pidió el anfitrión
  * @property {number} lockedBalls         bolas de etapas ya cerradas
  * @property {import('./claims.js').HallEntry[]} hall  Salón de la Fama de la sesión
+ * @property {number} drawSeq             sorteos de la ronda, contando las bolas comodín
+ * @property {number[]} wildPlan          en qué sorteos sale una bola comodín (nunca sale del servidor)
+ * @property {boolean} lastWild           el último sorteo fue una bola comodín
+ * @property {import('./stats.js').SessionStats} stats  estadísticas de la sesión
  */
 
 /** @type {Readonly<RoomSettings>} */
@@ -49,6 +55,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   allowAutoMark: false,
   showPrizeToPlayers: false,
   disqualifyOnFalseBingo: false,
+  wildBallsPerRound: 0,
 });
 
 /** Una sala sin actividad durante este tiempo se borra (alarma del Durable Object). */
@@ -80,6 +87,10 @@ export function newRoomState(code, now) {
     manualPause: false,
     lockedBalls: 0,
     hall: [],
+    drawSeq: 0,
+    wildPlan: [],
+    lastWild: false,
+    stats: newStats(),
   };
 }
 
@@ -111,7 +122,16 @@ export function migrateRoom(saved) {
   saved.manualPause ??= false;
   saved.lockedBalls ??= 0;
   saved.hall ??= [];
-  for (const c of Object.values(saved.cards)) /** @type {any} */ (c).marks ??= [];
+  // Fase 10: comodines y estadísticas.
+  saved.drawSeq ??= 0;
+  saved.wildPlan ??= [];
+  saved.lastWild ??= false;
+  saved.stats ??= newStats();
+  for (const c of Object.values(saved.cards)) {
+    /** @type {any} */ (c).marks ??= [];
+    /** @type {any} */ (c).wild ??= [];
+    /** @type {any} */ (c).wildTokens ??= 0;
+  }
   return saved;
 }
 

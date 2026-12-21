@@ -14,6 +14,8 @@ export const C2S = Object.freeze({
   MARK: 'mark',
   PREFS: 'prefs',
   BINGO_CLAIM: 'bingo.claim',
+  WILDCARD_USE: 'wildcard.use',
+  REACT: 'react',
   // Admin
   PLAYER_KICK: 'player.kick',
   HOST_PLAY: 'host.play',
@@ -44,6 +46,7 @@ export const S2C = Object.freeze({
   CLAIM_NEW: 'claim.new',
   CLAIM_RESOLVED: 'claim.resolved',
   STAGE_WON: 'stage.won',
+  REACTION: 'reaction',
   ERROR: 'error',
 });
 
@@ -103,6 +106,9 @@ export const ERR = Object.freeze({
   DISQUALIFIED: 'disqualified',
   TOO_MANY_CLAIMS: 'too_many_claims',
   RATE_LIMITED: 'rate_limited',
+  // Comodines (Fase 10)
+  NO_WILDCARD: 'no_wildcard',
+  WILD_NOT_NEEDED: 'wild_not_needed',
 });
 
 /** Ping/pong de mantenimiento: texto plano, lo contesta el runtime sin despertar a la sala. */

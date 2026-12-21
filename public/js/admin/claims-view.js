@@ -4,11 +4,12 @@
 import { es } from '../i18n/es.js';
 import { C2S } from '../shared/protocol.js';
 import { renderCard } from '../ui/card-view.js';
+import { ballText } from '../ui/drum.js';
 import { resolvePattern, targetCells } from '../shared/patterns.js';
 
 /**
  * @typedef {import('../ui/game-events.js').PublicClaim & { cardId: string, grid: number[][], ballCount: number,
- *   completedAt: number | null, currentCount: number, cells: number[] | null }} AdminClaim
+ *   completedAt: number | null, currentCount: number, cells: number[] | null, wild?: number[] }} AdminClaim
  */
 
 /** @param {string} tag @param {string} [className] @param {string} [text] */
@@ -69,7 +70,10 @@ export function createClaimsView(container, { send }) {
           // Lo cantó varias bolas después de completarlo: dato para ser justos con el retraso de la llamada.
           if (ok && c.ballCount - /** @type {number} */ (c.completedAt) >= 2) item.append(el('p', 'field__hint', es.admin.claimLate));
           const marks = c.grid.flat().filter((n) => n && called.has(n));
-          item.append(renderCard(c.grid, { label: es.admin.claimCardLabel(c.name), marks, highlight: c.cells ?? fallback }));
+          const wild = c.wild ?? [];
+          // Casillas con comodín: el anfitrión las ve con estrella y en texto.
+          if (wild.length) item.append(el('p', 'note claim__wild', es.wild.claimUsed(wild.map(ballText).join(', '))));
+          item.append(renderCard(c.grid, { label: es.admin.claimCardLabel(c.name), marks, wild, highlight: c.cells ?? fallback }));
           if (c.auto) {
             item.append(el('p', 'note', es.admin.claimHost));
           } else if (c.status === 'pending') {

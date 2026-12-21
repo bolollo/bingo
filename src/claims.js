@@ -16,6 +16,7 @@ import { completedAt, resolvePattern } from '../public/js/shared/patterns.js';
  * @property {boolean} isHost
  * @property {string} cardId
  * @property {number[][]} grid      copia del cartón (por si luego se borra)
+ * @property {{ n: number, at: number }[]} [wild]  comodines usados en ese cartón al cantar
  * @property {number} stage         etapa (0 = la primera)
  * @property {number} ballCount     bolas que habían salido al cantar ("actual #Y")
  * @property {number | null} completedAt  bola con la que se completó ("completado en #X"), o null
@@ -83,7 +84,15 @@ export function clearRoundData(room) {
   room.stageIndex = 0;
   room.manualPause = false;
   room.lockedBalls = 0;
-  for (const c of Object.values(room.cards)) c.marks = [];
+  /** @type {any} */ (room).drawSeq = 0;
+  /** @type {any} */ (room).wildPlan = [];
+  /** @type {any} */ (room).lastWild = false;
+  for (const c of Object.values(room.cards)) {
+    c.marks = [];
+    // Comodines usados y los de la bola comodín: son de la ronda.
+    /** @type {any} */ (c).wild = [];
+    /** @type {any} */ (c).wildTokens = 0;
+  }
 }
 
 /**
@@ -109,7 +118,8 @@ export function claimBingo(room, playerId, cardId, newId, disqualifyOnFalse) {
   if (room.claims.length >= MAX_CLAIMS_PER_ROUND) return { ok: false, code: ERR.TOO_MANY_CLAIMS };
 
   const pattern = resolvePattern(room.stages[room.stageIndex].pattern);
-  const at = pattern ? completedAt(pattern, card.grid, room.balls) : null;
+  const wild = (/** @type {{ wild?: { n: number, at: number }[] }} */ (card).wild ?? []).map((w) => ({ n: w.n, at: w.at }));
+  const at = pattern ? completedAt(pattern, card.grid, room.balls, wild) : null;
   const isHost = Boolean(player.isHost);
   /** @type {Claim} */
   const claim = {
@@ -119,6 +129,7 @@ export function claimBingo(room, playerId, cardId, newId, disqualifyOnFalse) {
     isHost,
     cardId,
     grid: card.grid.map((row) => [...row]),
+    wild,
     stage: room.stageIndex,
     ballCount: room.balls.length,
     completedAt: at,

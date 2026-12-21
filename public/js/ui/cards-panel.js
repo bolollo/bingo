@@ -9,7 +9,7 @@ import { checkGrid, emptyPartial, hasEmptyCells, isCenter } from '../shared/card
 import { renderCard } from './card-view.js';
 import { resolvePattern, targetCells } from '../shared/patterns.js';
 
-/** @typedef {{ id: string, grid: number[][], marks?: number[] }} PublicCard */
+/** @typedef {{ id: string, grid: number[][], marks?: number[], wild?: number[], wildTokens?: number }} PublicCard */
 
 /** Fichas de marcado disponibles: valor e icono (sin icono = la clásica, verde). */
 const FICHAS = /** @type {const} */ ([
@@ -65,9 +65,15 @@ function button(text, variant = '') {
 export function createCardsPanel(container, { send }) {
   /**
    * @type {{ cards: PublicCard[], maxCards: number, status: string, autoMark: boolean, allowAutoMark: boolean,
-   *   pattern: { id: string, cells?: number[] } | null, bingo: 'open' | 'pending' | 'won' | 'disqualified' }}
+   *   pattern: { id: string, cells?: number[] } | null, bingo: 'open' | 'pending' | 'won' | 'disqualified',
+   *   wildcards: { available: number, next: number } }}
    */
-  const data = { cards: [], maxCards: 4, status: 'lobby', autoMark: false, allowAutoMark: false, pattern: null, bingo: 'open' };
+  const data = {
+    cards: [], maxCards: 4, status: 'lobby', autoMark: false, allowAutoMark: false, pattern: null, bingo: 'open',
+    wildcards: { available: 0, next: 0 },
+  };
+  /** Eligiendo casilla para un comodín: el siguiente toque en un cartón lo usa. */
+  let pickingWild = false;
   const isLocked = () => data.status !== 'lobby';
   const isPlaying = () => data.status === 'playing' || data.status === 'paused';
   /** Estado del editor. */
@@ -118,6 +124,23 @@ export function createCardsPanel(container, { send }) {
     if (!chooser.hidden) /** @type {HTMLElement | null} */ (chooserCards.firstElementChild)?.focus();
   });
   chooserCancel.addEventListener('click', () => (chooser.hidden = true));
+  // Comodines (Fase 10): los de premio del jugador y los de la bola comodín de cada cartón.
+  const wildZone = el('div', 'wild-zone');
+  const wildBtn = button('', 'btn--wild');
+  const wildPicking = el('p', 'note wild-zone__picking', es.wild.picking);
+  const wildCancel = button(es.wild.cancel, 'btn--small btn--ghost');
+  const wildPickRow = el('div', 'row wild-zone__pick');
+  wildPickRow.append(wildPicking, wildCancel);
+  const wildNote = el('p', 'note wild-zone__note');
+  wildZone.append(wildBtn, wildPickRow, wildNote);
+  wildBtn.addEventListener('click', () => {
+    pickingWild = true;
+    render();
+  });
+  wildCancel.addEventListener('click', () => {
+    pickingWild = false;
+    render();
+  });
   const carousel = el('div', 'carousel');
   carousel.setAttribute('role', 'list');
   const error = el('p', 'form__error');
@@ -183,7 +206,7 @@ export function createCardsPanel(container, { send }) {
     fichaPicker.append(opt);
   }
 
-  root.append(head, bingoZone, fichaPicker, autoLabel, autoHint, lockedNote, emptyNote, carousel, error, addZone, editor);
+  root.append(head, bingoZone, wildZone, fichaPicker, autoLabel, autoHint, lockedNote, emptyNote, carousel, error, addZone, editor);
   container.replaceChildren(root);
 
   // ── Pintado ──
@@ -198,6 +221,19 @@ export function createCardsPanel(container, { send }) {
     emptyNote.hidden = n > 0 || locked;
     autoInput.checked = data.autoMark;
     renderBingo(playing, n);
+    const tokens = data.cards.reduce((sum, c) => sum + (c.wildTokens ?? 0), 0);
+    const wildCount = data.wildcards.available + tokens;
+    if (!playing || wildCount === 0) pickingWild = false;
+    wildBtn.hidden = !playing || wildCount === 0 || pickingWild;
+    wildBtn.textContent = es.wild.use(wildCount);
+    wildPickRow.hidden = !pickingWild;
+    // Avisos de comodines de premio: los que ya tiene y los ganados para la próxima ronda.
+    const notes = [];
+    if (data.wildcards.available && !playing) notes.push(es.wild.mine(data.wildcards.available));
+    if (data.wildcards.next) notes.push(es.wild.next(data.wildcards.next));
+    wildNote.textContent = notes.join(' ');
+    wildNote.hidden = notes.length === 0;
+    root.classList.toggle('is-picking-wild', pickingWild);
     fichaPicker.hidden = n === 0;
     // El interruptor solo aparece si el anfitrión permite el marcado automático.
     autoLabel.hidden = !data.allowAutoMark;
@@ -216,21 +252,33 @@ export function createCardsPanel(container, { send }) {
           renderCard(card.grid, {
             label: es.cards.cardLabel(i + 1),
             highlight: target,
-            ...(playing
+            wild: card.wild ?? [],
+            ...(playing && pickingWild
               ? {
                   marks: card.marks ?? [],
-                  onMark: (row, col, on) => {
+                  onCellClick: (row, col) => {
                     error.textContent = '';
-                    send({ t: C2S.MARK, cardId: card.id, row, col, on });
+                    pickingWild = false;
+                    send({ t: C2S.WILDCARD_USE, cardId: card.id, row, col });
+                    render();
                   },
                 }
-              : data.status === 'round_over'
-                ? { marks: card.marks ?? [] } // la ronda terminó: las marcas se ven, pero ya no se tocan
-                : {}),
+              : playing
+                ? {
+                    marks: card.marks ?? [],
+                    onMark: (row, col, on) => {
+                      error.textContent = '';
+                      send({ t: C2S.MARK, cardId: card.id, row, col, on });
+                    },
+                  }
+                : data.status === 'round_over'
+                  ? { marks: card.marks ?? [] } // la ronda terminó: las marcas se ven, pero ya no se tocan
+                  : {}),
           })
         );
         const cap = el('figcaption', 'carousel__caption');
         cap.append(el('span', '', es.cards.cardLabel(i + 1)));
+        if (playing && card.wildTokens) cap.append(el('span', 'carousel__wild', es.wild.cardTokens(card.wildTokens)));
         if (!locked) {
           const regen = button(es.cards.regenerate, 'btn--small');
           regen.setAttribute('aria-label', es.cards.regenerateLabel(i + 1));
@@ -426,7 +474,7 @@ export function createCardsPanel(container, { send }) {
 
   return {
     /**
-     * @param {{ cards?: PublicCard[], maxCards?: number, status?: string, autoMark?: boolean, allowAutoMark?: boolean, bingo?: 'open' | 'pending' | 'won' | 'disqualified', pattern?: { id: string, cells?: number[] } }} next
+     * @param {{ cards?: PublicCard[], maxCards?: number, status?: string, autoMark?: boolean, allowAutoMark?: boolean, bingo?: 'open' | 'pending' | 'won' | 'disqualified', pattern?: { id: string, cells?: number[] }, wildcards?: { available: number, next: number } }} next
      */
     update(next) {
       const cardsChanged = next.cards !== undefined;

@@ -56,7 +56,7 @@ describe('aleatorios y límite', () => {
     addRandomCards(store, 'beto', 1, ctx);
     expect(cardCounts(store)).toEqual(new Map([['ana', 2], ['beto', 1]]));
     expect(publicCards(store, 'beto')).toHaveLength(1);
-    expect(Object.keys(publicCards(store, 'beto')[0]).sort()).toEqual(['grid', 'id', 'marks']); // sin ownerId
+    expect(Object.keys(publicCards(store, 'beto')[0]).sort()).toEqual(['grid', 'id', 'marks', 'wild', 'wildTokens']); // sin ownerId ni el detalle de los comodines
   });
 });
 

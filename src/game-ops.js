@@ -1,8 +1,9 @@
 // @ts-check
 // Ronda, sorteo y marcado. Funciones puras que MUTAN el `game` recibido (sin APIs de Workers).
 import { ERR } from './protocol.js';
-import { CENTER, MIN_DRAW_GAP_MS, TOTAL_BALLS } from '../public/js/shared/constants.js';
+import { CENTER, MIN_DRAW_GAP_MS, TOTAL_BALLS, WILD_BALL } from '../public/js/shared/constants.js';
 import { clearRoundData, hasPending, hasWinner } from './claims.js';
+import { activateWildcards, giveWildTokens, planWildDraws, refundWildcards } from './wildcards.js';
 
 /**
  * @typedef {Object} GameStore
@@ -10,9 +11,12 @@ import { clearRoundData, hasPending, hasWinner } from './claims.js';
  * @property {number} round         número de ronda (empieza en 0; la primera es la 1)
  * @property {number[]} balls       bolas cantadas en orden
  * @property {number} lastDrawAt    momento del último sorteo (ms)
- * @property {Record<string, { id: string, ownerId: string, grid: number[][], marks: number[] }>} cards
- * @property {Record<string, { autoMark?: boolean }>} players
- * @property {{ allowAutoMark?: boolean }} [settings]  el marcado automático solo funciona si el anfitrión lo permite
+ * @property {Record<string, { id: string, ownerId: string, grid: number[][], marks: number[], wild?: import('./wildcards.js').WildUse[], wildTokens?: number }>} cards
+ * @property {Record<string, { autoMark?: boolean, wildcards?: number, wildcardsNext?: number }>} players
+ * @property {{ allowAutoMark?: boolean, wildBallsPerRound?: number }} [settings]  el marcado automático solo funciona si el anfitrión lo permite
+ * @property {number} [drawSeq]     sorteos de la ronda, contando las bolas comodín (no baja al deshacer)
+ * @property {number[]} [wildPlan]  sorteos en los que saldrá una bola comodín (secreto)
+ * @property {boolean} [lastWild]   el último sorteo fue una bola comodín
  * @property {import('./claims.js').Claim[]} [claims]
  * @property {number} [stageIndex]
  * @property {number} [lockedBalls]  bolas de etapas ya cerradas: no se pueden deshacer
@@ -48,13 +52,17 @@ const claimsOpen = (g) => Boolean(g.claims) && (hasPending(/** @type {any} */ (g
 
 /**
  * @param {GameStore} g
+ * @param {(max: number) => number} [randInt] para decidir en qué sorteos salen las bolas comodín
  * @returns {{ ok: true } | GameError}
  */
-export function startRound(g) {
+export function startRound(g, randInt) {
   if (g.status !== 'lobby') return { ok: false, code: ERR.ROUND_RUNNING };
   clearRound(g);
   g.round += 1;
   g.status = 'playing';
+  activateWildcards(/** @type {any} */ (g));
+  const wilds = g.settings?.wildBallsPerRound ?? 0;
+  g.wildPlan = wilds && randInt ? planWildDraws(wilds, randInt) : [];
   return { ok: true };
 }
 
@@ -65,6 +73,7 @@ export function startRound(g) {
  */
 export function cancelRound(g) {
   if (!canMark(g.status)) return { ok: false, code: ERR.ROUND_NOT_RUNNING };
+  refundWildcards(/** @type {any} */ (g));
   clearRound(g);
   g.status = 'lobby';
   return { ok: true };
@@ -95,7 +104,8 @@ function autoMarkBall(g, ball, only) {
  * @param {number} now
  * @param {(max: number) => number} randInt
  * @param {number[] | null} [pool] solo estas bolas (jugada rápida de una letra); null = las 75
- * @returns {{ ok: true, ball: number, changedOwners: Set<string> } | GameError}
+ * @returns {{ ok: true, ball: number, wild: boolean, changedOwners: Set<string> } | GameError}
+ *   con `wild`, salió una bola comodín (ball = WILD_BALL): cada cartón gana un comodín
  */
 export function drawBall(g, now, randInt, pool = null) {
   if (g.status === 'paused') return { ok: false, code: ERR.ROUND_PAUSED };
@@ -103,10 +113,18 @@ export function drawBall(g, now, randInt, pool = null) {
   if (now - g.lastDrawAt < MIN_DRAW_GAP_MS) return { ok: false, code: ERR.TOO_SOON };
   const left = remainingBalls(g, pool);
   if (left.length === 0) return { ok: false, code: ERR.NO_BALLS_LEFT };
+  g.drawSeq = (g.drawSeq ?? 0) + 1;
+  g.lastDrawAt = now;
+  const plan = g.wildPlan ?? [];
+  if (plan.includes(g.drawSeq)) {
+    g.wildPlan = plan.filter((d) => d !== g.drawSeq);
+    g.lastWild = true;
+    return { ok: true, ball: WILD_BALL, wild: true, changedOwners: giveWildTokens(/** @type {any} */ (g)) };
+  }
   const ball = left[randInt(left.length)];
   g.balls.push(ball);
-  g.lastDrawAt = now;
-  return { ok: true, ball, changedOwners: autoMarkBall(g, ball) };
+  g.lastWild = false;
+  return { ok: true, ball, wild: false, changedOwners: autoMarkBall(g, ball) };
 }
 
 /**
@@ -129,8 +147,9 @@ export function undoBall(g) {
       changedOwners.add(c.ownerId);
     }
   }
-  // Se permite sacar otra enseguida: deshacer no cuenta como sorteo.
+  // Se permite sacar otra enseguida: deshacer no cuenta como sorteo. Las bolas comodín no se deshacen.
   g.lastDrawAt = 0;
+  g.lastWild = false;
   return { ok: true, ball, changedOwners };
 }
 

@@ -76,3 +76,15 @@ describe('checkAccess', () => {
     expect(checkAccess(undefined, admin, true)).toBe(ERR.UNKNOWN_TYPE);
   });
 });
+
+describe('Fase 10', () => {
+  it('reaccionar: cualquiera identificado (también el anfitrión que no juega)', () => {
+    expect(checkAccess(ACCESS[C2S.REACT], anon, false)).toBe(ERR.NOT_JOINED);
+    for (const s of [player, admin, hostPlaying]) expect(checkAccess(ACCESS[C2S.REACT], s, false)).toBeNull();
+  });
+  it('usar comodín: como marcar (jugadores y anfitrión que juega)', () => {
+    expect(checkAccess(ACCESS[C2S.WILDCARD_USE], player, false)).toBeNull();
+    expect(checkAccess(ACCESS[C2S.WILDCARD_USE], admin, false)).toBe(ERR.HOST_NOT_PLAYING);
+    expect(checkAccess(ACCESS[C2S.WILDCARD_USE], hostPlaying, true)).toBeNull();
+  });
+});

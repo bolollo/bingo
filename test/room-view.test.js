@@ -45,7 +45,7 @@ describe('stateBody para un jugador', () => {
     expect(body.cards.map((c) => c.id)).toEqual(['c1']);
     expect(body.game).not.toHaveProperty('history');
     expect(body.game).not.toHaveProperty('lockedBalls');
-    expect(Object.keys(body.settings).sort()).toEqual(['allowAutoMark', 'ballDisplaySeconds', 'maxCardsPerPlayer', 'showHistoryToPlayers']);
+    expect(Object.keys(body.settings).sort()).toEqual(['allowAutoMark', 'ballDisplaySeconds', 'maxCardsPerPlayer', 'showHistoryToPlayers', 'wildBallsPerRound']);
     // El bingo cantado sin el cartón ni el cálculo del servidor.
     expect(body.claims[0]).toEqual(publicClaim(room.claims[0]));
     expect(body.claims[0]).not.toHaveProperty('grid');

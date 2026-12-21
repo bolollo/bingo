@@ -8,7 +8,8 @@ import { C2S, ERR } from './protocol.js';
  * - player:       solo jugadores normales (no el anfitrión)
  * - playerOrHost: jugadores y el anfitrión si tiene activado "Jugar yo también"
  * - admin:        solo el socket del anfitrión autenticado
- * @typedef {'any' | 'player' | 'playerOrHost' | 'admin'} Access
+ * - joined:       cualquier socket identificado (jugadores y anfitrión, juegue o no)
+ * @typedef {'any' | 'player' | 'playerOrHost' | 'admin' | 'joined'} Access
  */
 
 /** @type {Readonly<Record<string, Access>>} */
@@ -23,6 +24,8 @@ export const ACCESS = Object.freeze({
   [C2S.CARDS_REGENERATE]: 'playerOrHost',
   [C2S.MARK]: 'playerOrHost',
   [C2S.PREFS]: 'playerOrHost',
+  [C2S.WILDCARD_USE]: 'playerOrHost',
+  [C2S.REACT]: 'joined',
   [C2S.PLAYER_KICK]: 'admin',
   [C2S.HOST_PLAY]: 'admin',
   [C2S.SETTINGS_UPDATE]: 'admin',
@@ -56,6 +59,8 @@ export function checkAccess(access, sender, hostPlays) {
   if (access === 'any') return null;
   if (!sender.role) return ERR.NOT_JOINED;
   switch (access) {
+    case 'joined':
+      return null;
     case 'admin':
       return sender.role === 'admin' ? null : ERR.FORBIDDEN;
     case 'player':

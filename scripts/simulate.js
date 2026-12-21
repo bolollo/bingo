@@ -10,6 +10,7 @@
 //
 // Opciones: --bots N (1-100) · --url URL · --etapas 1|2 · --falsos N (bingos falsos, 2 por defecto)
 //           --cortes N (bots que pierden la conexión y vuelven, 5 por defecto) · --cartones N (máx. por bot, 3)
+//           --comodines N (bolas comodín por ronda, 0-3; 0 por defecto) · --reacciones (los bots mandan emojis)
 //
 // Credenciales del anfitrión: variables BINGO_ADMIN_USER y BINGO_ADMIN_PASS o, si no están, las de .dev.vars
 // (ADMIN_USER / ADMIN_PASS). Nunca se imprimen.
@@ -18,7 +19,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { C2S, S2C } from '../public/js/shared/protocol.js';
 import { isPatternComplete, resolvePattern } from '../public/js/shared/patterns.js';
-import { MIN_DRAW_GAP_MS } from '../public/js/shared/constants.js';
+import { MIN_DRAW_GAP_MS, REACTIONS, WILD_BALL } from '../public/js/shared/constants.js';
 
 // ───────────── Opciones ─────────────
 
@@ -36,6 +37,8 @@ const STAGES = clamp(Number(opt('etapas', '1')), 1, 2);
 const FALSE_CLAIMS = clamp(Number(opt('falsos', '2')), 0, 20);
 const DROPS = clamp(Number(opt('cortes', '5')), 0, BOTS);
 const MAX_CARDS = clamp(Number(opt('cartones', '3')), 1, 10);
+const WILD_BALLS = clamp(Number(opt('comodines', '0')), 0, 3);
+const REACT = process.argv.includes('--reacciones');
 const WS_BASE = BASE.replace(/^http/, 'ws');
 
 if (typeof WebSocket === 'undefined') {
@@ -137,7 +140,7 @@ class Bot {
     this.conn = new Conn(code, (m) => this.onMessage(m));
     this.token = '';
     this.id = '';
-    /** @type {{ id: string, grid: number[][], marks: number[] }[]} */
+    /** @type {{ id: string, grid: number[][], marks: number[], wild?: number[], wildTokens?: number }[]} */
     this.cards = [];
     this.autoMark = false;
     /** Bolas que este bot ha visto (o recuperado del historial al reconectar). */
@@ -213,6 +216,12 @@ class Bot {
         break;
       case S2C.BALL_DRAWN:
         latencies.push(Date.now() - lastDrawSentAt);
+        if (REACT && Math.random() < 0.15) setTimeout(() => this.conn.send({ t: C2S.REACT, e: rand(0, REACTIONS.length - 1) }), rand(0, 2000));
+        if (m.ball === WILD_BALL) {
+          // Bola comodín: cada cartón gana uno; el bot lo gasta en una casilla que aún no ha salido.
+          setTimeout(() => this.useWildTokens(), rand(300, 1500));
+          break;
+        }
         this.called.add(m.ball);
         // Como una persona: tarda un poco en marcar y en darse cuenta de que tiene bingo.
         setTimeout(() => this.onBall(m.ball), rand(100, 900));
@@ -225,7 +234,7 @@ class Bot {
         if (m.claim.playerId === this.id && m.claim.status === 'false') this.claimedStage = -1;
         break;
       case S2C.ERROR:
-        if (['not_called', 'round_not_running', 'cards_locked', 'claim_exists'].includes(m.code)) {
+        if (['not_called', 'round_not_running', 'cards_locked', 'claim_exists', 'wild_not_needed', 'no_wildcard'].includes(m.code)) {
           benign[m.code] = (benign[m.code] ?? 0) + 1;
         } else problem(`${this.name} recibió el error ${m.code}`);
         break;
@@ -257,10 +266,24 @@ class Bot {
     }
   }
 
+  /** Gasta los comodines de cada cartón en casillas cuyo número aún no ha salido. */
+  useWildTokens() {
+    if (this.status !== 'playing' && this.status !== 'paused') return;
+    for (const card of this.cards) {
+      const free = card.grid.flatMap((row, r) => row.map((n, c) => ({ n, r, c }))).filter(({ n }) => n && !this.called.has(n) && !(card.wild ?? []).includes(n));
+      for (let i = 0; i < (card.wildTokens ?? 0) && free.length; i++) {
+        const { r, c } = free.splice(rand(0, free.length - 1), 1)[0];
+        wildUses++;
+        this.conn.send({ t: C2S.WILDCARD_USE, cardId: card.id, row: r, col: c });
+      }
+    }
+    setTimeout(() => this.maybeClaim(), 300);
+  }
+
   maybeClaim() {
     if (this.status !== 'playing' && this.status !== 'paused') return;
     if (this.claimedStage === this.stage || !this.pattern) return;
-    const winner = this.cards.find((c) => isPatternComplete(this.pattern, c.grid, this.called));
+    const winner = this.cards.find((c) => isPatternComplete(this.pattern, c.grid, new Set([...this.called, ...(c.wild ?? [])])));
     const lying = !winner && this.falseAtBall > 0 && this.called.size >= this.falseAtBall;
     const card = winner ?? (lying ? this.cards[0] : null);
     if (!card) return;
@@ -277,6 +300,9 @@ class Bot {
 let lastDrawSentAt = Date.now();
 const latencies = /** @type {number[]} */ ([]);
 const claimsSent = /** @type {{ bot: string, valid: boolean }[]} */ ([]);
+let wildDraws = 0;
+let wildUses = 0;
+let reactionsSeen = 0;
 
 async function main() {
   log(`Simulación: ${BOTS} bots, ${STAGES} etapa(s), ${FALSE_CLAIMS} bingo(s) falso(s), ${DROPS} corte(s) · ${BASE}`);
@@ -300,6 +326,10 @@ async function main() {
       host.status = m.room.status;
       host.claims = m.claims;
       host.balls = m.game.count;
+    } else if (m.t === S2C.REACTION) {
+      reactionsSeen++;
+    } else if (m.t === S2C.BALL_DRAWN && m.ball === WILD_BALL) {
+      wildDraws++;
     } else if (m.t === S2C.STAGE_WON) {
       host.stageWins.push(m);
       if (m.last) host.over = true;
@@ -316,7 +346,7 @@ async function main() {
   };
   await adminHello();
 
-  admin.send({ t: C2S.SETTINGS_UPDATE, maxCardsPerPlayer: MAX_CARDS, allowAutoMark: true, showHistoryToPlayers: true, ballDisplaySeconds: 3 });
+  admin.send({ t: C2S.SETTINGS_UPDATE, maxCardsPerPlayer: MAX_CARDS, allowAutoMark: true, showHistoryToPlayers: true, ballDisplaySeconds: 3, wildBallsPerRound: WILD_BALLS });
   if (STAGES === 2) {
     admin.send({ t: C2S.STAGES_SET, count: 2 });
     admin.send({ t: C2S.PATTERN_SET, stage: 0, id: 'any-line' });
@@ -442,6 +472,11 @@ async function main() {
     }
   }
   if (wrongMarks) problem(`${wrongMarks} casillas con la marca equivocada al final`);
+  if (state.stats.rounds !== 1) problem(`las estadísticas cuentan ${state.stats.rounds} rondas (esperada 1)`);
+  if (state.stats.balls !== called.size) problem(`las estadísticas cuentan ${state.stats.balls} bolas (salieron ${called.size})`);
+  if (WILD_BALLS && wildUses && (state.stats.wildUsed < 1 || state.stats.wildUsed > wildUses)) {
+    problem(`comodines usados: ${state.stats.wildUsed} en las estadísticas, ${wildUses} enviados`);
+  }
 
   const sorted = [...latencies].sort((a, b) => a - b);
   const pct = (/** @type {number} */ p) => sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))] ?? 0;
@@ -450,6 +485,8 @@ async function main() {
   console.log(`Bingos cantados: ${claimsSent.length} (${claimsSent.filter((c) => !c.valid).length} falsos a propósito)`);
   console.log(`Ganadores: ${state.hall.map((/** @type {any} */ h) => `etapa ${h.stage + 1}: ${h.winners.map((/** @type {any} */ w) => w.name).join(', ')}`).join(' · ')}`);
   console.log(`Tiempo hasta que la bola llega a los bots (desde que el anfitrión la pide): mediana ${pct(50)} ms · p95 ${pct(95)} ms · máx. ${pct(100)} ms`);
+  if (WILD_BALLS) console.log(`Bolas comodín: ${wildDraws} · comodines usados por los bots: ${wildUses} · en las estadísticas: ${state.stats.wildUsed}`);
+  if (REACT) console.log(`Reacciones que llegaron al anfitrión: ${reactionsSeen}`);
   console.log(`Cortes de conexión simulados: ${DROPS} bots${adminDropped ? ' + el anfitrión' : ''}`);
   if (Object.keys(benign).length) console.log(`Carreras normales (no cuentan como fallo): ${JSON.stringify(benign)}`);
   console.log(problems.length ? `\n✘ ${problems.length} problema(s):\n- ${problems.join('\n- ')}` : '\n✔ Todo en orden');

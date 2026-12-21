@@ -14,6 +14,8 @@ import { cardKey, checkGrid, completeCard, hasEmptyCells, randomCard } from '../
  * @property {Grid} grid
  * @property {number} seq   orden de creación (para mostrarlos siempre en el mismo orden)
  * @property {number[]} marks números marcados en la ronda actual (el centro libre no se guarda)
+ * @property {import('./wildcards.js').WildUse[]} [wild] comodines usados en la ronda actual
+ * @property {number} [wildTokens] comodines de la bola comodín aún sin usar (solo esta ronda)
  */
 
 /**
@@ -48,7 +50,13 @@ export function cardsOf(store, ownerId) {
 
 /** Lo que ve el dueño de sus cartones. @param {CardStore} store @param {string} ownerId */
 export function publicCards(store, ownerId) {
-  return cardsOf(store, ownerId).map((c) => ({ id: c.id, grid: c.grid, marks: c.marks }));
+  return cardsOf(store, ownerId).map((c) => ({
+    id: c.id,
+    grid: c.grid,
+    marks: c.marks,
+    wild: (c.wild ?? []).map((w) => w.n),
+    wildTokens: c.wildTokens ?? 0,
+  }));
 }
 
 /** @param {CardStore} store @returns {Map<string, number>} */

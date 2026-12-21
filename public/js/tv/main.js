@@ -5,7 +5,7 @@
 import { es } from '../i18n/es.js';
 import { C2S, S2C } from '../shared/protocol.js';
 import { isValidRoomCode, normalizeRoomCode } from '../shared/validate.js';
-import { SPIN_MS } from '../shared/constants.js';
+import { SPIN_MS, WILD_BALL } from '../shared/constants.js';
 import { RoomSocket } from '../net/socket.js';
 import { applyI18n } from '../ui/i18n-dom.js';
 import { createDrum, renderBall } from '../ui/drum.js';
@@ -13,6 +13,8 @@ import { createRoundInfo } from '../ui/pattern-view.js';
 import { createAnnouncer } from '../ui/announce.js';
 import { createGameEvents, pausedText } from '../ui/game-events.js';
 import { renderHall } from '../ui/hall.js';
+import { renderStats } from '../ui/stats.js';
+import { showReaction } from '../ui/reactions.js';
 import { createSound } from '../ui/sound.js';
 import { loadAdmin, loadAdminRoom } from '../admin/session.js';
 import { applyDisplayPrefs } from '../ui/display-prefs.js';
@@ -44,6 +46,7 @@ const game = {
   /** @type {number[]} */
   history: [],
   showHistory: false,
+  showPrize: false,
   /** @type {any[]} */
   claims: [],
 };
@@ -98,9 +101,11 @@ function onMessage(msg) {
       game.displayMs = msg.settings.ballDisplaySeconds * 1000;
       game.history = msg.game.history ?? [];
       game.showHistory = msg.settings.showHistoryToPlayers;
+      game.showPrize = msg.settings.showPrizeToPlayers;
       game.claims = msg.claims;
       roundInfo.update(playerSetup(msg), msg.room.status);
       renderHall($('hall'), msg.hall);
+      renderStats($('stats'), msg.stats);
       if (msg.game.last && game.status !== 'lobby') drum.resume(msg.game.last.ball, msg.game.last.agoMs, SPIN_MS, game.displayMs);
       else drum.hide();
       render();
@@ -108,6 +113,10 @@ function onMessage(msg) {
     case S2C.BALL_DRAWN:
       drum.spin(msg.ball, msg.spinMs, game.displayMs);
       if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) sound.spin(msg.spinMs);
+      if (msg.ball === WILD_BALL) {
+        events.wildBall(msg.spinMs);
+        break;
+      }
       // Como en los móviles de los jugadores: la bola entra en la lista al revelarse.
       setTimeout(() => {
         game.history.push(msg.ball);
@@ -126,7 +135,11 @@ function onMessage(msg) {
       events.claimResolved(msg);
       break;
     case S2C.STAGE_WON:
-      events.stageWon(msg);
+      // La TV muestra lo que ven los jugadores: si el premio era sorpresa, la ruleta lo revela.
+      events.stageWon(msg, undefined, { roulette: !game.showPrize });
+      break;
+    case S2C.REACTION:
+      showReaction(msg);
       break;
     case S2C.ERROR:
       if (msg.fatal) status.textContent = es.errors[/** @type {keyof typeof es.errors} */ (msg.code)] ?? es.errors.generic;

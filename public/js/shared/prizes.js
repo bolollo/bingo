@@ -23,6 +23,7 @@ export const PRIZES = [
   { id: 'power-caller', category: 'powers', emoji: '🎤' },
   { id: 'power-photo', category: 'powers', emoji: '📸' },
   { id: 'power-toast', category: 'powers', emoji: '🥂' },
+  { id: 'power-wildcard', category: 'powers', emoji: '🌟' }, // Fase 10: comodín para la próxima ronda (src/wildcards.js)
   // Retos suaves
   { id: 'challenge-sing', category: 'challenges', emoji: '🎵' },
   { id: 'challenge-dedication', category: 'challenges', emoji: '💌' },

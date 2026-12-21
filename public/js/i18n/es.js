@@ -145,10 +145,58 @@ export const es = Object.freeze({
     and: ' y ',
   },
 
+  /** Comodines (Fase 10). */
+  wild: {
+    ballLabel: 'Bola comodín',
+    ballWord: 'COMODÍN',
+    announceTitle: '★ ¡Bola comodín!',
+    announceBody: 'Cada cartón gana un comodín: toca «Usar comodín» y elige la casilla que quieras.',
+    use: (/** @type {number} */ n) => `★ Usar comodín (${n})`,
+    picking: 'Toca la casilla donde quieres poner el comodín.',
+    cancel: 'Cancelar',
+    cardTokens: (/** @type {number} */ n) => (n === 1 ? '★ 1 comodín en este cartón' : `★ ${n} comodines en este cartón`),
+    mine: (/** @type {number} */ n) => (n === 1 ? '★ Tienes 1 comodín de premio: úsalo en cualquier ronda.' : `★ Tienes ${n} comodines de premio: úsalos en cualquier ronda.`),
+    next: (/** @type {number} */ n) => (n === 1 ? '★ Ganaste un comodín: podrás usarlo desde la próxima ronda.' : `★ Ganaste ${n} comodines: podrás usarlos desde la próxima ronda.`),
+    cellSuffix: ' (comodín)',
+    claimUsed: (/** @type {string} */ cells) => `★ Usó comodín en ${cells}.`,
+    settingLabel: 'Bolas comodín por ronda (salen del bombo en momentos al azar)',
+    settingNone: 'Ninguna',
+  },
+
+  /** Reacciones con emoji (Fase 10). */
+  reactions: {
+    title: 'Reacciona',
+    label: (/** @type {string} */ e) => `Reaccionar con ${e}`,
+    host: 'Anfitrión',
+  },
+
+  /** Estadísticas de la sesión (Fase 10). */
+  stats: {
+    title: '📊 Estadísticas de la sesión',
+    empty: 'Aparecerán al terminar la primera ronda.',
+    summary: (/** @type {number} */ rounds, /** @type {number} */ balls) =>
+      `${rounds === 1 ? '1 ronda jugada' : `${rounds} rondas jugadas`} · ${balls === 1 ? '1 bola cantada' : `${balls} bolas cantadas`}`,
+    wildUsed: (/** @type {number} */ n) => (n === 1 ? '★ 1 comodín usado' : `★ ${n} comodines usados`),
+    topWinners: '🏅 Más bingos ganados',
+    topFalses: '🙈 Los más apurados (bingos falsos)',
+    times: (/** @type {number} */ n) => (n === 1 ? '1 vez' : `${n} veces`),
+    fastest: (/** @type {string} */ name, /** @type {number} */ balls, /** @type {number} */ round) =>
+      `⚡ Bingo más rápido: ${name}, con ${balls} bolas (ronda ${round})`,
+    hot: (/** @type {string} */ balls, /** @type {number} */ times) => `🔥 La bola consentida: ${balls} (salió ${times} veces)`,
+  },
+
+  /** Ruleta del premio sorpresa (Fase 10). */
+  roulette: {
+    title: '🎡 ¡La ruleta del premio!',
+    label: 'Ruleta de premios',
+    result: (/** @type {string} */ prize) => `¡${prize}!`,
+  },
+
   voice: {
     enabled: 'Voz activada',
     letters: { B: 'be', I: 'i', N: 'ene', G: 'ge', O: 'o' },
     ball: (/** @type {string} */ letter, /** @type {number} */ n) => `${letter}, ${n}`,
+    wild: '¡Bola comodín!',
   },
 
   /** Figura y premio de la ronda (Fase 5). */
@@ -235,6 +283,7 @@ export const es = Object.freeze({
       'power-caller': 'Cantante por un día: canta las próximas 5 bolas',
       'power-photo': 'Decide el tema de la foto familiar',
       'power-toast': 'Nombra al brindis oficial de la noche',
+      'power-wildcard': 'Bola comodín para la próxima ronda (marca la casilla que quieras)',
       'challenge-sing': 'Cantar un aguinaldo ante todos',
       'challenge-dedication': 'Mandar una dedicatoria a quien quiera',
       'challenge-story': 'Contar su mejor anécdota navideña',
@@ -308,6 +357,8 @@ export const es = Object.freeze({
     disqualified: 'Quedaste fuera de esta ronda por un bingo falso.',
     too_many_claims: 'Demasiados bingos cantados en esta ronda.',
     rate_limited: 'Vas muy rápido: espera un momentico e inténtalo otra vez.',
+    no_wildcard: 'No te quedan comodines para ese cartón.',
+    wild_not_needed: 'Esa casilla no necesita comodín: es la libre, su número ya salió o ya tiene uno.',
     generic: 'Algo salió mal. Inténtalo de nuevo.',
   },
 

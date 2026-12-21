@@ -20,7 +20,9 @@ import {
 } from './claims.js';
 import { checkIdle, idleMsFrom, migrateRoom, newRoomState } from './room-state.js';
 import { publicClaim, stateBody } from './room-view.js';
-import { newBucket, takeToken } from './rate-limit.js';
+import { newBucket, REACT_GAP_MS, REACT_LIMITS, takeToken } from './rate-limit.js';
+import { awardWildPrize, useWildcard } from './wildcards.js';
+import { newStats, recordFalse, recordRoundEnd, recordStageWin } from './stats.js';
 
 /** @typedef {import('./room-state.js').RoomState} RoomState */
 /** @typedef {import('./room-state.js').RoomSettings} RoomSettings */
@@ -61,6 +63,11 @@ export class BingoRoom extends DurableObject {
      * @type {WeakMap<WebSocket, import('./rate-limit.js').Bucket>}
      */
     this.buckets = new WeakMap();
+    /** Última reacción de cada socket y cubeta de reacciones de toda la sala (en memoria; no se guardan). */
+    /** @type {WeakMap<WebSocket, number>} */
+    this.reactAt = new WeakMap();
+    /** @type {import('./rate-limit.js').Bucket | null} */
+    this.reactBucket = null;
     /** Hay una alarma de limpieza programada (se comprueba al despertar). */
     this.alarmSet = false;
     // Al crear o despertar el objeto, recuperar el estado antes de atender nada.
@@ -191,7 +198,7 @@ export class BingoRoom extends DurableObject {
       case C2S.PREFS:
         return this.onPrefs(ws, info, /** @type {{ autoMark: boolean }} */ (msg));
       case C2S.ROUND_START:
-        return this.onRoundChange(ws, startRound);
+        return this.onRoundChange(ws, (room) => startRound(room, randomInt));
       case C2S.ROUND_CANCEL:
         return this.onRoundChange(ws, cancelRound);
       case C2S.BALL_DRAW:
@@ -211,13 +218,21 @@ export class BingoRoom extends DurableObject {
       case C2S.ROUND_NEXT:
         return this.onRoundChange(ws, nextRound);
       case C2S.ROOM_RESET:
-        return this.onRoundChange(ws, resetRoom);
+        return this.onRoundChange(ws, (room) => {
+          const r = resetRoom(room);
+          room.stats = newStats();
+          return r;
+        });
       case C2S.BINGO_CLAIM:
         return this.onClaim(ws, info, /** @type {string} */ (msg.cardId));
       case C2S.CLAIM_RESOLVE:
         return this.onResolve(ws, /** @type {string} */ (msg.claimId), /** @type {boolean} */ (msg.valid));
       case C2S.STAGE_CLOSE:
         return this.onCloseStage(ws);
+      case C2S.WILDCARD_USE:
+        return this.onWildcard(ws, info, /** @type {{ cardId: string, row: number, col: number }} */ (msg));
+      case C2S.REACT:
+        return this.onReact(ws, info, /** @type {number} */ (msg.e));
       case C2S.PLAYER_KICK:
         return this.onKick(ws, /** @type {{ playerId: string }} */ (msg));
       case C2S.HOST_PLAY:
@@ -413,7 +428,7 @@ export class BingoRoom extends DurableObject {
    */
   async onSettings(_ws, msg) {
     const room = this.state();
-    const keys = /** @type {const} */ (['maxCardsPerPlayer', 'ballDisplaySeconds', 'showHistoryToPlayers', 'allowAutoMark', 'showPrizeToPlayers', 'disqualifyOnFalseBingo']);
+    const keys = /** @type {const} */ (['maxCardsPerPlayer', 'ballDisplaySeconds', 'showHistoryToPlayers', 'allowAutoMark', 'showPrizeToPlayers', 'disqualifyOnFalseBingo', 'wildBallsPerRound']);
     const wasAuto = room.settings.allowAutoMark;
     for (const key of keys) {
       if (msg[key] !== undefined) /** @type {any} */ (room.settings)[key] = msg[key];
@@ -453,8 +468,8 @@ export class BingoRoom extends DurableObject {
     const r = drawBall(room, Date.now(), randomInt, ballPool(room.stages[room.stageIndex].pattern));
     if (!r.ok) return this.sendError(ws, r.code);
     await this.save();
-    // Todos reciben la bola a la vez y reproducen el mismo giro antes de verla.
-    this.broadcast({ t: S2C.BALL_DRAWN, ball: r.ball, count: room.balls.length, spinMs: SPIN_MS });
+    // Todos reciben la bola a la vez y reproducen el mismo giro antes de verla. La bola comodín llega como bola 0.
+    this.broadcast({ t: S2C.BALL_DRAWN, ball: r.ball, count: room.balls.length, spinMs: SPIN_MS, ...(r.wild ? { wild: true } : {}) });
     for (const owner of r.changedOwners) this.sendCards(owner);
   }
 
@@ -496,6 +511,42 @@ export class BingoRoom extends DurableObject {
     if (r.cardsChanged) this.sendCards(owner);
   }
 
+  /**
+   * Usar un comodín en una casilla.
+   * @param {WebSocket} ws
+   * @param {SocketInfo} info
+   * @param {{ cardId: string, row: number, col: number }} msg
+   */
+  async onWildcard(ws, info, msg) {
+    const owner = /** @type {string} */ (info.playerId);
+    const r = useWildcard(this.state(), owner, msg);
+    if (!r.ok) return this.sendError(ws, r.code, false, { cardId: msg.cardId, cell: { row: msg.row, col: msg.col } });
+    await this.save();
+    this.sendCards(owner);
+    // Si se gastó un comodín de premio, cambia el contador del jugador (va en su estado).
+    if (r.use.src === 'player') {
+      for (const s of this.socketsOf(owner)) this.send(s, { t: S2C.STATE, ...this.stateBody(this.infoOf(s).role ?? 'player', owner) });
+    }
+  }
+
+  /**
+   * Reacción con emoji: se reenvía a todos y no se guarda. Con límites para que 100 personas no saturen la sala;
+   * lo que pasa del límite se descarta en silencio.
+   * @param {WebSocket} ws
+   * @param {SocketInfo} info
+   * @param {number} e índice en REACTIONS
+   */
+  onReact(ws, info, e) {
+    const now = Date.now();
+    if (now - (this.reactAt.get(ws) ?? 0) < REACT_GAP_MS) return;
+    this.reactBucket ??= newBucket(now, REACT_LIMITS.capacity);
+    if (!takeToken(this.reactBucket, now, REACT_LIMITS)) return;
+    this.reactAt.set(ws, now);
+    const p = info.playerId ? this.state().players[info.playerId] : undefined;
+    // El anfitrión que no juega no tiene nombre de jugador: el cliente pone "Anfitrión".
+    this.broadcast({ t: S2C.REACTION, e, name: p?.name ?? null, isHost: info.role === 'admin' });
+  }
+
   // ───────────── Bingo ─────────────
 
   /**
@@ -508,6 +559,7 @@ export class BingoRoom extends DurableObject {
     const owner = /** @type {string} */ (info.playerId);
     const r = claimBingo(room, owner, cardId, newCardId, room.settings.disqualifyOnFalseBingo);
     if (!r.ok) return this.sendError(ws, r.code, false, { cardId });
+    recordFalse(room.stats, r.claim); // el del anfitrión puede llegar ya resuelto como falso
     await this.save();
     // Todos se enteran a la vez: "María cantó ¡BINGO!".
     this.broadcast({ t: S2C.CLAIM_NEW, claim: publicClaim(r.claim) });
@@ -525,6 +577,7 @@ export class BingoRoom extends DurableObject {
     const room = this.state();
     const r = resolveClaim(room, claimId, valid, room.settings.disqualifyOnFalseBingo);
     if (!r.ok) return this.sendError(ws, r.code);
+    recordFalse(room.stats, r.claim);
     await this.save();
     this.broadcast({ t: S2C.CLAIM_RESOLVED, claim: publicClaim(r.claim) });
     this.broadcastState();
@@ -535,6 +588,10 @@ export class BingoRoom extends DurableObject {
     const room = this.state();
     const r = closeStage(room);
     if (!r.ok) return this.sendError(ws, r.code);
+    recordStageWin(room.stats, r.entry, room.claims.filter((c) => c.stage === r.entry.stage));
+    if (r.last) recordRoundEnd(room.stats, room.balls, Object.values(room.cards));
+    // Premio "Bola comodín": el comodín de cada ganador llega en su estado (prefs.wildcards).
+    awardWildPrize(room, r.entry);
     await this.save();
     const next = r.last ? null : room.stages[room.stageIndex];
     this.broadcast({

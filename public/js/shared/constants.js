@@ -39,3 +39,11 @@ export const MIN_DRAW_GAP_MS = 3000;
 
 /** Etapas (premios intermedios) por ronda: p. ej. columna G y después cartón lleno. */
 export const MAX_STAGES = 3;
+
+/** Reacciones que se pueden mandar (el mensaje lleva el índice). */
+export const REACTIONS = Object.freeze(['🎉', '👏', '🔥', '😂', '❤️', '🎄']); // 6: caben en una fila en el móvil
+
+/** Bola comodín del bombo: se envía como bola 0 (no es un número del cartón). */
+export const WILD_BALL = 0;
+/** Bolas comodín por ronda: tope del ajuste del anfitrión. */
+export const MAX_WILD_BALLS = 3;

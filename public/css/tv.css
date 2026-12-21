@@ -8,7 +8,7 @@
 .tv__drum { display: flex; justify-content: center; }
 .tv__drum .drum { transform: scale(1.7); transform-origin: top center; margin-bottom: 9.5rem; }
 .tv__side { display: flex; flex-direction: column; gap: var(--space-3); color: var(--color-text); }
-.tv__side .round-info, .tv__side .tv__history, .tv__side .hall {
+.tv__side .round-info, .tv__side .tv__history, .tv__side .hall, .tv__side .stats {
   background: var(--color-surface); border-radius: var(--radius-lg); padding: var(--space-3); margin: 0; box-shadow: var(--shadow-card);
 }
 .tv__side .round-info { font-size: 1.2rem; }

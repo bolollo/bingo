@@ -3,6 +3,7 @@
 // Lo usan la pantalla del jugador y el panel del anfitrión.
 import { es } from '../i18n/es.js';
 import { patternName, prizeText } from './pattern-view.js';
+import { showRoulette } from './roulette.js';
 
 /** @typedef {{ id: string, playerId: string, name: string, isHost: boolean, status: 'pending' | 'valid' | 'false', auto: boolean, disqualified: boolean }} PublicClaim */
 
@@ -75,23 +76,33 @@ export function createGameEvents(announcer, meId, sound) {
      * @param {{ stage: number, stages: number, last: boolean, winners: { name: string }[], prize: import('./pattern-view.js').Prize,
      *   next: { pattern: import('./pattern-view.js').PatternRef } | null }} msg
      * @param {string} [meName]
+     * @param {{ roulette?: boolean }} [opts] roulette: el premio era sorpresa para esta pantalla → antes, la ruleta
      */
-    stageWon(msg, meName) {
+    stageWon(msg, meName, { roulette = false } = {}) {
       const names = msg.winners.map((w) => w.name);
       const iWon = meName !== undefined && names.includes(meName);
-      sound?.fanfare();
-      announcer.show({
-        title: es.bingo.stageWonTitle(msg.stage, msg.stages),
-        lines: [
-          iWon ? es.bingo.youWon : '',
-          names.length > 1 ? es.bingo.winnersTie(names.join(es.hall.and)) : es.bingo.winnersOne(names[0] ?? ''),
-          `${es.round.prizeLabel}: ${prizeText(msg.prize)}`,
-          msg.next ? es.bingo.nextStage(patternName(msg.next.pattern)) : es.bingo.roundEnd,
-        ],
-        tone: 'win',
-        sticky: true,
-        confetti: true,
-      });
+      const announce = () => {
+        sound?.fanfare();
+        announcer.show({
+          title: es.bingo.stageWonTitle(msg.stage, msg.stages),
+          lines: [
+            iWon ? es.bingo.youWon : '',
+            names.length > 1 ? es.bingo.winnersTie(names.join(es.hall.and)) : es.bingo.winnersOne(names[0] ?? ''),
+            `${es.round.prizeLabel}: ${prizeText(msg.prize)}`,
+            msg.next ? es.bingo.nextStage(patternName(msg.next.pattern)) : es.bingo.roundEnd,
+          ],
+          tone: 'win',
+          sticky: true,
+          confetti: true,
+        });
+      };
+      if (roulette && msg.prize) showRoulette(msg.prize, { onDone: announce, sound });
+      else announce();
+    },
+
+    /** Bola comodín del bombo: se avisa cuando se revela (tras el giro). @param {number} delayMs */
+    wildBall(delayMs) {
+      setTimeout(() => announcer.show({ title: es.wild.announceTitle, lines: [es.wild.announceBody], tone: 'ok' }), delayMs);
     },
   };
 }

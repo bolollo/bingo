@@ -12,14 +12,16 @@ import { es } from '../i18n/es.js';
  * @property {number[]} [marks]                       modo marcado: números marcados
  * @property {(row: number, col: number, on: boolean) => void} [onMark] modo marcado: al tocar una casilla
  * @property {number[] | null} [highlight]            casillas (índices 0-24) que cuentan para la figura
+ * @property {number[]} [wild]                        números marcados con comodín (cuentan como marcados y no se desmarcan)
  */
 
 /**
  * @param {(number | null)[][]} grid  0 = libre; null = vacía (editor)
  * @param {CardViewOptions} [opts]
  */
-export function renderCard(grid, { label, onCellClick, selected = null, errorCell = null, marks, onMark, highlight = null } = {}) {
+export function renderCard(grid, { label, onCellClick, selected = null, errorCell = null, marks, onMark, highlight = null, wild = [] } = {}) {
   const marked = new Set(marks ?? []);
+  const wilds = new Set(wild);
   const target = new Set(highlight ?? []);
   const clickable = Boolean(onCellClick || onMark);
   const card = document.createElement('div');
@@ -49,19 +51,24 @@ export function renderCard(grid, { label, onCellClick, selected = null, errorCel
       } else {
         cell.textContent = v === null ? '' : String(v);
         if (v === null) cell.classList.add('bingo-card__cell--empty');
-        cell.setAttribute('aria-label', es.cards.cellLabel(LETTERS[c], r + 1, v));
+        cell.setAttribute('aria-label', es.cards.cellLabel(LETTERS[c], r + 1, v) + (v !== null && wilds.has(v) ? es.wild.cellSuffix : ''));
       }
       if (target.has(r * GRID_SIZE + c)) cell.classList.add('is-target');
       if (selected && selected.row === r && selected.col === c) cell.classList.add('is-selected');
       if (errorCell && errorCell.row === r && errorCell.col === c) cell.classList.add('is-error');
-      const isMarked = v !== null && marked.has(v);
+      const isWild = v !== null && wilds.has(v);
+      const isMarked = v !== null && (marked.has(v) || isWild);
       if (isMarked) cell.classList.add('is-marked');
+      if (isWild) cell.classList.add('is-wild');
       cell.dataset.row = String(r);
       cell.dataset.col = String(c);
       if (cell instanceof HTMLButtonElement) {
         cell.type = 'button';
         if (onMark) cell.setAttribute('aria-pressed', String(isMarked));
-        cell.addEventListener('click', () => (onMark ? onMark(r, c, !isMarked) : onCellClick?.(r, c)));
+        cell.addEventListener('click', () => {
+          if (onCellClick) return onCellClick(r, c); // editor o elegir casilla para el comodín
+          if (!isWild) onMark?.(r, c, !isMarked); // el comodín no se quita
+        });
       }
       card.append(cell);
     }

@@ -212,3 +212,24 @@ describe('parseClientMessage', () => {
     expect(ok({ t: 'settings.update', disqualifyOnFalseBingo: true }).ok).toBe(true);
   });
 });
+
+describe('mensajes de la Fase 10', () => {
+  const ok = (m) => parseClientMessage(JSON.stringify(m)).ok;
+  it('react: solo el índice de una reacción conocida', () => {
+    expect(ok({ t: 'react', e: 0 })).toBe(true);
+    expect(ok({ t: 'react', e: 5 })).toBe(true);
+    expect(ok({ t: 'react', e: 6 })).toBe(false);
+    expect(ok({ t: 'react', e: '🎉' })).toBe(false);
+    expect(ok({ t: 'react', e: 0, name: 'x' })).toBe(false);
+  });
+  it('wildcard.use: cartón y casilla', () => {
+    expect(ok({ t: 'wildcard.use', cardId: 'abcd1234', row: 0, col: 4 })).toBe(true);
+    expect(ok({ t: 'wildcard.use', cardId: 'abcd1234', row: 5, col: 0 })).toBe(false);
+    expect(ok({ t: 'wildcard.use', cardId: 'abcd1234', row: 0, col: 0, on: true })).toBe(false);
+  });
+  it('settings.update: bolas comodín 0-3', () => {
+    expect(ok({ t: 'settings.update', wildBallsPerRound: 0 })).toBe(true);
+    expect(ok({ t: 'settings.update', wildBallsPerRound: 3 })).toBe(true);
+    expect(ok({ t: 'settings.update', wildBallsPerRound: 4 })).toBe(false);
+  });
+});

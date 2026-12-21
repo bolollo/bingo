@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { RATE_CAPACITY, RATE_PER_SECOND, newBucket, takeToken } from '../src/rate-limit.js';
+import { RATE_CAPACITY, RATE_PER_SECOND, REACT_LIMITS, newBucket, takeToken } from '../src/rate-limit.js';
 
 describe('takeToken', () => {
   it('admite una ráfaga de hasta RATE_CAPACITY mensajes y luego frena', () => {
@@ -29,5 +29,17 @@ describe('takeToken', () => {
     const b = newBucket(10_000);
     for (let i = 0; i < RATE_CAPACITY; i++) takeToken(b, 10_000);
     expect(takeToken(b, 5_000)).toBe(false);
+  });
+});
+
+describe('límite de reacciones de la sala', () => {
+  it('admite una ráfaga y luego el ritmo sostenido', () => {
+    let b = newBucket(0, REACT_LIMITS.capacity);
+    let accepted = 0;
+    for (let i = 0; i < 50; i++) if (takeToken(b, 0, REACT_LIMITS)) accepted++;
+    expect(accepted).toBe(REACT_LIMITS.capacity);
+    accepted = 0;
+    for (let ms = 100; ms <= 10_000; ms += 100) if (takeToken(b, ms, REACT_LIMITS)) accepted++;
+    expect(accepted).toBe(REACT_LIMITS.perSecond * 10);
   });
 });

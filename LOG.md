@@ -5,9 +5,9 @@
 
 ## Estado actual (actualizar siempre)
 
-- **Fase en curso:** Fase 9 terminada y aprobada por el usuario. Publicado en https://bingo-familia-llatas-plus.bolosig.workers.dev
-- **Último paso completado:** ajuste de diseño: la bola sale en una tarjeta en el centro de la pantalla (aprobado y publicado)
-- **Siguiente paso:** Fase 10 (extras opcionales), solo si el usuario lo pide
+- **Fase en curso:** Fase 10 — extras. Código hecho y probado en local; falta que el usuario lo pruebe y, si lo aprueba, publicarlo
+- **Último paso completado:** reacciones, estadísticas de la sesión, ruleta del premio y comodines (premio y bola del bombo)
+- **Siguiente paso:** prueba del usuario y, con su visto bueno, `npm run deploy`
 - **¿Funciona `npm run dev`?** Sí
 - **Problemas conocidos:** la terminal del agente tiene un `CF_API_TOKEN` de la cuenta de trabajo; los comandos de wrangler se lanzan con `env -u CF_API_TOKEN -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID -u CF_ACCOUNT_ID …`
 
@@ -791,3 +791,74 @@
 - Ninguno: el usuario lo aprobó y se publicó con `npm run deploy` (2026-12-21).
 **Siguiente paso recomendado:**
 - Fase 10, si el usuario la pide.
+
+## [2026-12-21] Fase 10 — Extras: reacciones, estadísticas, ruleta y comodines
+**Agente/herramienta:** Claude Code
+**Qué se hizo:**
+- **Reacciones:** fila de 6 emojis (🎉 👏 🔥 😂 ❤️ 🎄) pegada abajo en el jugador y en el panel. El emoji sube flotando en todas las pantallas (también la TV) con el nombre de quien lo manda.
+  - Mensaje `react` → `reaction`. No se guarda nada (ninguna escritura en el almacenamiento).
+  - Límites: una cada 700 ms por socket y ráfagas de 12 y 6 por segundo en toda la sala; el exceso se descarta.
+- **Estadísticas de la sesión** (`src/stats.js`): rondas y bolas, quién gana más, los más apurados (bingos falsos), el bingo más rápido, la bola que más sale y los comodines usados.
+  - Solo cuentan las rondas terminadas; se borran con "Reiniciar sala".
+  - Se ven en el jugador, el panel y la TV.
+- **Ruleta del premio:** si el premio era sorpresa para esa pantalla, al anunciar el ganador gira una ruleta (8 casillas con emoji y el texto bajo la flecha) que se para en el premio real.
+  - Es solo espectáculo: el premio lo decide el servidor.
+  - Sale en los jugadores y en la TV; el panel del anfitrión no la muestra porque ya conoce el premio.
+  - Se salta tocándola y respeta el movimiento reducido.
+- **Comodines** (`src/wildcards.js`), las dos opciones que eligió el usuario:
+  - Premio "Bola comodín" (`power-wildcard`, en "Poderes"): el ganador recibe un comodín utilizable desde la ronda siguiente.
+  - Ajuste "Bolas comodín por ronda" (0-3): una bola ★ dorada sale del bombo en sorteos al azar y da un comodín a cada cartón para esa ronda.
+  - Cómo se usa: botón "★ Usar comodín (N)" y luego se toca la casilla. Queda dorada con estrella y no se puede desmarcar.
+  - Al validar, el anfitrión ve "★ Usó comodín en B 1".
+  - "Completado en la bola #X" tiene en cuenta cuándo se usó el comodín.
+- `scripts/simulate.js`: opciones `--comodines N` y `--reacciones`, y comprobación de que las estadísticas cuadran.
+**Archivos creados/modificados:**
+- Nuevos:
+  - `src/wildcards.js`, `src/stats.js`
+  - `public/js/ui/reactions.js`, `public/js/ui/stats.js`, `public/js/ui/roulette.js`
+  - `test/wildcards.test.js`, `test/stats.test.js`
+- Servidor:
+  - `src/room.js`, `src/game-ops.js`, `src/claims.js`
+  - `src/room-state.js` (y migración de salas guardadas), `src/room-view.js`
+  - `src/card-ops.js`, `src/permissions.js` (nivel `joined`), `src/rate-limit.js`
+- Compartido:
+  - `public/js/shared/protocol.js`, `constants.js` (`REACTIONS`, `WILD_BALL`, `MAX_WILD_BALLS`)
+  - `validate.js`, `patterns.js` (`completedAt` con comodines), `prizes.js`
+- Cliente:
+  - `public/js/ui/drum.js` (bola comodín y `ballText`), `voice.js`, `card-view.js`, `cards-panel.js`, `game-events.js`
+  - `public/js/admin/claims-view.js`, `public/js/{player,admin,tv}/main.js`
+  - `public/{index,admin,tv}.html`, `public/css/base.css`, `public/css/tv.css`, `public/js/i18n/es.js`
+- Documentación: `AGENT.md` (§4, §5 y §10), `PLAN.md`, `README.md`
+**Decisiones tomadas (y por qué):**
+- El comodín de premio no caduca y, si se anula la ronda en la que se gastó, se devuelve. Los de la bola comodín son de esa ronda.
+- Se gasta primero el comodín del cartón (caduca antes) y luego el del jugador.
+- Un comodín no se puede usar en la casilla libre, en un número ya cantado ni dos veces en la misma casilla (`wild_not_needed`).
+- Bola comodín:
+  - Los sorteos en los que sale se deciden al empezar la ronda (del 4.º al 30.º) y nunca salen del servidor. Así se garantiza el número elegido; con "probabilidad por bola" podría no salir ninguna.
+  - No cuenta como bola cantada y no se puede deshacer: "Deshacer" quita el último número.
+- Solo 6 reacciones: con 8, en el móvil ocupaban dos filas y la barra fija tapaba demasiado.
+- La ruleta se muestra a quien no conocía el premio (premio "sorpresa"); si `showPrizeToPlayers` está activo, el anuncio sale directo.
+- "Varias salas a la vez" se descartó a petición del usuario.
+**Cómo probarlo en local:**
+1. `npm run dev` y recarga cada pantalla con Ctrl+Shift+R.
+2. Reacciones: toca un emoji en el móvil; debe subir en el móvil, en el panel y en la vista TV con tu nombre.
+3. Comodín de premio:
+   - En "Figura y premio", elige el premio "Bola comodín" en "Poderes".
+   - Juega la ronda: al ganar sale la ruleta y luego el aviso.
+   - El ganador ve "★ Ganaste un comodín…".
+   - En la ronda siguiente le aparece "★ Usar comodín (1)": tócalo y luego una casilla.
+4. Bola comodín: en "Ajustes de la sala", pon "Bolas comodín por ronda" a 1-3 y saca bolas. Entre la 4.ª y la 30.ª sale una bola ★ dorada con el aviso, y cada cartón muestra "★ 1 comodín en este cartón".
+5. Canta bingo con una casilla de comodín: en el panel se ve la estrella y "★ Usó comodín en …".
+6. Estadísticas: al terminar una ronda aparecen bajo el Salón de la Fama.
+7. Bots: `npm run simulate -- --bots 100 --etapas 2 --comodines 3 --reacciones`.
+**Resultado de tests:**
+- 256 pruebas pasan.
+- Simulación en local con 100 bots, 2 etapas, 3 bolas comodín, reacciones y 10 cortes: "✔ Todo en orden".
+  - 621 comodines usados, que cuadran con las estadísticas.
+  - 909 reacciones.
+  - La bola llega en una mediana de 8 ms (máximo 32 ms).
+- Chrome sin pantalla: reacciones, ruleta, comodín de premio y de bola, casilla con comodín que no se desmarca, bingo con comodín en el panel, ajuste del panel y TV. Sin errores en la consola.
+**Pendiente / problemas conocidos:**
+- Prueba del usuario y, si la aprueba, publicar con `npm run deploy`.
+**Siguiente paso recomendado:**
+- Ensayo con la familia y publicar.

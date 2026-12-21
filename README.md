@@ -37,7 +37,16 @@ Para probar en casa antes, con los móviles en la misma wifi:
    - Cuando alguien pulsa ¡BINGO!, la partida se pausa y ves su cartón.
    - El juego te dice si de verdad está completo y desde qué bola.
    - Pulsa **✅ Válido** o **❌ Falso**. Si es válido, pulsa **🎉 Anunciar ganador**: sale el confeti y el ganador pasa al **Salón de la Fama**.
+   - Si el premio era sorpresa, antes del anuncio gira la **ruleta del premio** en los móviles y en la vista TV.
 8. **Nueva ronda:** pulsa **Nueva ronda** para volver a la sala de espera con los mismos jugadores.
+
+### Extras
+
+- **Reacciones:** abajo de la pantalla hay una fila de emojis (🎉 👏 🔥 😂 ❤️ 🎄). El que toques sube flotando en las pantallas de todos, también en la TV, con tu nombre.
+- **Comodines:** con un comodín se marca una casilla cuyo número todavía no ha salido. Se usa con el botón **★ Usar comodín** de "Mis cartones", tocando después la casilla. Al validar un bingo verás dónde se usó. Se consiguen de dos maneras:
+  - **Premio "Bola comodín":** está entre los premios ("Poderes"). Quien gana recibe un comodín para usarlo desde la ronda siguiente.
+  - **Bolas comodín del bombo:** en **Ajustes de la sala** elige cuántas por ronda (de ninguna a 3). En algún momento al azar, en vez de un número sale una bola ★ dorada, y cada cartón gana un comodín para esa ronda.
+- **Estadísticas de la sesión:** debajo del Salón de la Fama. Muestran quién gana más, los más apurados con los bingos falsos, el bingo más rápido y la bola que más sale. Se borran con **Reiniciar sala**.
 
 **¿Quieres jugar tú también?** Activa **Jugar yo también** en el panel. Tus bingos los valida el juego solo, para que nadie diga que hiciste trampa.
 
@@ -86,7 +95,7 @@ Hace falta una cuenta **gratuita y personal** de Cloudflare (no la del trabajo).
 
 - `npm test`: pruebas de las reglas.
 - `npm run simulate`: partida simulada con 20 bots contra el servidor local.
-  - Opciones: `-- --bots 100`, `--etapas 2` (línea y luego cartón lleno).
+  - Opciones: `-- --bots 100`, `--etapas 2` (línea y luego cartón lleno), `--comodines 3` (bolas comodín) y `--reacciones`.
   - Usa las credenciales de `.dev.vars` o de las variables `BINGO_ADMIN_USER` y `BINGO_ADMIN_PASS`.
 - **Documentación:**
   - Cómo trabajar y protocolo: `AGENT.md`.

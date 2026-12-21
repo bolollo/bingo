@@ -2,7 +2,7 @@
 // Voz sintética opcional (speechSynthesis). Preferencia de cada dispositivo; apagada por defecto.
 // El anfitrión canta en la videollamada: esto es solo una ayuda.
 import { es } from '../i18n/es.js';
-import { letterFor } from '../shared/constants.js';
+import { WILD_BALL, letterFor } from '../shared/constants.js';
 
 const KEY = 'bingoLlatas.voice';
 
@@ -57,6 +57,7 @@ export function createVoice() {
     /** @param {number} ball */
     speakBall(ball) {
       if (!enabled) return;
+      if (ball === WILD_BALL) return say(es.voice.wild);
       const letter = letterFor(ball);
       say(es.voice.ball(/** @type {Record<string, string>} */ (es.voice.letters)[letter] ?? letter, ball));
     },

@@ -137,15 +137,21 @@ export function isPatternComplete(pattern, grid, called) {
 /**
  * Número de bola (1 = la primera) con la que la figura quedó completa, o null si no lo está.
  * Sirve para ser justos con el retraso de la videollamada ("completado en la bola #X, actual #Y").
+ * Las casillas de comodín cuentan desde el momento en que se usaron (`at`: bolas que habían salido).
  * @param {Pattern} pattern
  * @param {number[][]} grid
  * @param {number[]} balls bolas en orden
+ * @param {{ n: number, at: number }[]} [wild] comodines usados en este cartón
  */
-export function completedAt(pattern, grid, balls) {
+export function completedAt(pattern, grid, balls, wild = []) {
   const called = new Set();
+  // Un comodín usado "después" de bolas que luego se deshicieron cuenta desde la última que queda.
+  const wildAt = (/** @type {number} */ i) => wild.filter((w) => Math.min(w.at, balls.length) === i).forEach((w) => called.add(w.n));
+  wildAt(0);
   if (isPatternComplete(pattern, grid, called)) return 0;
   for (let i = 0; i < balls.length; i++) {
     called.add(balls[i]);
+    wildAt(i + 1);
     if (isPatternComplete(pattern, grid, called)) return i + 1;
   }
   return null;

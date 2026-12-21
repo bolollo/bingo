@@ -4,6 +4,9 @@
 import { resolvePattern, winningCells } from '../public/js/shared/patterns.js';
 import { publicCards } from './card-ops.js';
 import { stageClaims } from './claims.js';
+import { statsView } from './stats.js';
+import { wildcardsOf } from './wildcards.js';
+import { WILD_BALL } from '../public/js/shared/constants.js';
 
 /**
  * Lo que todos pueden saber de un bingo cantado (sin el cartón).
@@ -28,14 +31,16 @@ export function publicClaim(c) {
  */
 export function adminClaim(room, c) {
   const pattern = resolvePattern(room.stages[c.stage].pattern);
+  const wild = (c.wild ?? []).map((w) => w.n);
   return {
     ...publicClaim(c),
     cardId: c.cardId,
     grid: c.grid,
+    wild, // casillas marcadas con comodín (el anfitrión las ve señaladas)
     ballCount: c.ballCount,
     completedAt: c.completedAt,
     currentCount: room.balls.length,
-    cells: pattern ? winningCells(pattern, c.grid, new Set(room.balls)) : null,
+    cells: pattern ? winningCells(pattern, c.grid, new Set([...room.balls, ...wild])) : null,
   };
 }
 
@@ -61,9 +66,10 @@ export function stateBody(room, role, playerId, players, now) {
           ballDisplaySeconds: s.ballDisplaySeconds,
           showHistoryToPlayers: s.showHistoryToPlayers,
           allowAutoMark: s.allowAutoMark,
+          wildBallsPerRound: s.wildBallsPerRound,
         },
     cards: playerId ? publicCards(room, playerId) : [],
-    prefs: { autoMark: Boolean(playerId && room.players[playerId]?.autoMark) },
+    prefs: { autoMark: Boolean(playerId && room.players[playerId]?.autoMark), wildcards: wildcardsOf(room, playerId) },
     // Las figuras las ven todos. Cada premio, solo el admin, si el admin lo permite o si esa etapa
     // ya tiene ganador: si no, al jugador solo le llega que hay un premio sorpresa (el texto no sale del servidor).
     setup: {
@@ -79,10 +85,15 @@ export function stateBody(room, role, playerId, players, now) {
     // Bingos de la etapa en curso. El jugador solo ve quién cantó y cómo va; el admin, el cartón y el cálculo.
     claims: isAdmin ? stageClaims(room).map((c) => adminClaim(room, c)) : stageClaims(room).map(publicClaim),
     hall: room.hall.map((h) => ({ ...h, winners: h.winners.map(({ name, isHost }) => ({ name, isHost })) })),
+    stats: statsView(room.stats),
     game: {
       count: room.balls.length,
       // Cuánto hace de la última bola (calculado aquí para no depender del reloj del cliente).
-      last: lastBall ? { ball: lastBall, agoMs: Math.max(0, now - room.lastDrawAt) } : null,
+      // Si lo último fue una bola comodín, se retoma esa (bola 0).
+      last:
+        room.lastWild || lastBall
+          ? { ball: room.lastWild ? WILD_BALL : /** @type {number} */ (lastBall), agoMs: Math.max(0, now - room.lastDrawAt) }
+          : null,
       // El historial solo va al admin o si el admin lo permite.
       ...(isAdmin || s.showHistoryToPlayers ? { history: [...room.balls] } : {}),
       disqualified: Boolean(playerId && room.disqualified.includes(playerId)),
